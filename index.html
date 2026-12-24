@@ -9,8 +9,8 @@
     <title>Emoji 表情自动识别</title>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
     <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
-    <link rel="preload" href="https://cdn.jsdelivr.net/gh/ippler/fer-web@main/assets/weights.bin?v=10" as="fetch" crossorigin />
-    <link rel="preload" href="https://cdn.jsdelivr.net/gh/ippler/fer-web@main/assets/cascade.bin?v=10" as="fetch" crossorigin />
+    <link rel="preload" href="https://cdn.jsdelivr.net/gh/ippler/fer-web@main/assets/weights.bin?v=11" as="fetch" crossorigin />
+    <link rel="preload" href="https://cdn.jsdelivr.net/gh/ippler/fer-web@main/assets/cascade.bin?v=11" as="fetch" crossorigin />
     <style>
       :root{
         --red:#e10600; --red-dark:#b00500; --ink:#1c1c22; --ink2:#7a7a86;
@@ -644,14 +644,14 @@
           return pump();
         }
         function fetchAsset(name, key) {
-          return fetchWithTimeout(ASSET_CDN + name + '?v=10', 8000)
+          return fetchWithTimeout(ASSET_CDN + name + '?v=11', 8000)
             .then(function (r) {
               if (!r.ok) throw new Error(name + ' cdn ' + r.status);
               return readWithProgress(r, key);
             })
             .catch(function () {
               loadProgress[key] = 0; renderLoadProgress();
-              return fetch('assets/' + name + '?v=10').then(function (r) {
+              return fetch('assets/' + name + '?v=11').then(function (r) {
                 if (!r.ok) throw new Error(name + ' ' + r.status);
                 return readWithProgress(r, key);
               });
@@ -1094,16 +1094,26 @@
             }
           });
           // NMS: cluster_detections already merges near-duplicates; this
-          // extra pass drops leftovers. Two duplicate shapes:
+          // extra pass drops leftovers. Three duplicate/false shapes:
           // 1. heavily overlapping boxes (IoU > 0.35): keep higher score.
           // 2. nested boxes: pico sometimes fires again on the nose/mouth
           //    region inside a real face, giving a small box contained in
           //    the whole-face box. IoU stays low there, so also suppress
-          //    when the smaller box is mostly inside the larger one and
-          //    clearly smaller (side < 75%): the whole-face box wins
-          //    regardless of score. Distinct neighbouring faces are at
-          //    most partly overlapping, never 70% contained, so group
+          //    when over half the smaller box lies inside the larger one
+          //    and it is clearly smaller (side < 80%): the whole-face box
+          //    wins regardless of score. Distinct neighbouring faces
+          //    overlap far less than half of the smaller face, so group
           //    photos keep all their faces.
+          // 3. weak edge false positives: background texture near the
+          //    frame edge can scrape past pico's score > 5 threshold
+          //    (sample photo: score 5.3 at the left edge vs 38.3 for the
+          //    real face, zero overlap, so rules 1-2 never see it). A
+          //    candidate that is both weak in absolute terms (< 12) and
+          //    under 22% of the strongest score is dropped when a much
+          //    stronger face exists; the same applies a bit more
+          //    strictly (< 15 and < 35%) to candidates hugging the frame
+          //    edge, where these false positives live. Real group-photo
+          //    faces score far closer to the strongest face than that.
           cands.sort(function (a, b) { return (b[3] - a[3]) || (b[2] - a[2]); });
           function overlapStats(d, k) {
             var ox = Math.max(0, Math.min(d[1] + d[2] / 2, k[1] + k[2] / 2) -
@@ -1124,7 +1134,7 @@
             var dup = false;
             kept = kept.filter(function (k) {
               var s = overlapStats(d, k);
-              var nested = s.contained > 0.7 && s.sizeRatio < 0.75;
+              var nested = s.contained > 0.5 && s.sizeRatio < 0.8;
               if (nested) {
                 // Whole-face (larger) box wins over the nested part box.
                 if (d[2] > k[2]) return false; // drop kept small, keep d
@@ -1135,6 +1145,17 @@
             });
             if (!dup) kept.push(d);
           });
+          // Rule 3 (see above): drop weak candidates dwarfed by the
+          // strongest face. The strongest face itself always survives.
+          if (kept.length > 1) {
+            var topScore = Math.max.apply(null, kept.map(function (d) { return d[3]; }));
+            kept = kept.filter(function (d) {
+              var edge = d[1] < d[2] * 0.55 || d[1] > w - d[2] * 0.55 ||
+                         d[0] < d[2] * 0.55 || d[0] > h - d[2] * 0.55;
+              return !((d[3] < 12 && d[3] < topScore * 0.22) ||
+                       (edge && d[3] < 15 && d[3] < topScore * 0.35));
+            });
+          }
           // Largest faces first for the cap, then left-to-right for display.
           kept.sort(function (a, b) { return b[2] - a[2]; });
           kept = kept.slice(0, MAX_FACES);
@@ -2240,7 +2261,7 @@
         });
 
         /* ---------- version update check (delayed, tiny) ---------- */
-        var PAGE_VERSION = 10;
+        var PAGE_VERSION = 11;
         setTimeout(function () {
           fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
             .then(function (r) { return r.ok ? r.json() : null; })
