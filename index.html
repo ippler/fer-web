@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light" />
     <meta name="description" content="拍一张或上传照片，自动找出你的脸，猜出表情，亮出对应的 Emoji。" />
-    <link rel="icon" href="assets/emoji-happy.png?v=3" />
+    <link rel="icon" href="assets/emoji-happy.png?v=4" />
     <title>Emoji 表情自动识别</title>
-    <link rel="preload" href="assets/weights.bin?v=3" as="fetch" crossorigin />
-    <link rel="preload" href="assets/cascade.bin?v=3" as="fetch" crossorigin />
-    <link rel="preload" href="assets/sample-kelly.jpg?v=3" as="image" />
+    <link rel="preload" href="assets/weights.bin?v=4" as="fetch" crossorigin />
+    <link rel="preload" href="assets/cascade.bin?v=4" as="fetch" crossorigin />
+    <link rel="preload" href="assets/sample-kelly.jpg?v=4" as="image" />
     <style>
       :root{
         --red:#e10600; --red-dark:#b00500; --ink:#1c1c22; --ink2:#7a7a86;
@@ -152,21 +152,135 @@
       .camera .row .btn{flex:1}
       .camera .btn-ghost{background:rgba(255,255,255,.14);color:#fff}
       .camera p{color:#d9d9e2;font-size:14.5px;margin:0;text-align:center;line-height:1.65;max-width:480px}
+
+      .face-layer{position:absolute;inset:0;pointer-events:none}
+      .face-box{pointer-events:auto}
+      .face-box:not(.selected){border-color:rgba(255,255,255,.85);border-width:2px;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+      .face-box:not(.selected) .tag{background:rgba(28,28,34,.82)}
+      .face-box .box-emoji{transition:transform .25s}
+      .face-list{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:16px 0 2px}
+      .face-list:empty{display:none}
+      .face-chip{display:inline-flex;align-items:center;gap:7px;border:2px solid #f0e2da;background:#fff;
+        border-radius:999px;padding:5px 13px 5px 6px;font-size:14px;font-weight:700;color:var(--ink)}
+      .face-chip img{width:28px;height:28px}
+      .face-chip small{color:var(--ink2);font-weight:650}
+      .face-chip.selected{border-color:var(--red);background:#fff1ec;color:var(--red-dark)}
+      .face-chip:active{transform:scale(.96)}
+      .history-card{margin-top:16px;padding:22px}
+      .history-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+      .history-head h2{margin:0;font-size:19px}
+      .history-clear{border:0;background:#fff1ec;color:var(--red-dark);border-radius:999px;
+        padding:7px 14px;font-size:13px;font-weight:750}
+      .history-note{color:var(--ink2);font-size:13px;margin:8px 0 0;line-height:1.6}
+      .history-dist{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+      .history-dist:empty{display:none}
+      .dist-chip{display:inline-flex;align-items:center;gap:6px;background:#fff7f2;border:1px solid #f0e2da;
+        border-radius:999px;padding:4px 12px 4px 5px;font-size:13.5px;font-weight:700}
+      .dist-chip img{width:24px;height:24px}
+      .history-list{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:9px}
+      .history-list li{display:flex;align-items:center;gap:10px;font-size:14px}
+      .history-list img{width:30px;height:30px;flex:none}
+      .history-list .h-main{font-weight:750}
+      .history-list .h-meta{color:var(--ink2);font-size:12.5px;margin-left:auto;text-align:right}
+      .history-empty{color:var(--ink2);font-size:14px;margin:14px 0 2px;line-height:1.65}
+      .live-layer{position:absolute;inset:0;pointer-events:none}
+      .live-box .live-emoji{position:absolute;left:50%;top:-46px;transform:translateX(-50%);
+        width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.95);
+        box-shadow:0 4px 14px rgba(0,0,0,.4);display:none;transition:transform .25s}
+      .live-box .live-tag{position:absolute;left:50%;bottom:-30px;transform:translateX(-50%);
+        background:rgba(20,16,18,.82);color:#fff;font-size:12px;font-weight:700;
+        padding:3px 10px;border-radius:999px;white-space:nowrap}
       .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
       @media(prefers-reduced-motion:reduce){
         .logo img,.big-emoji.pop{animation:none}.bar-fill{transition:none}}
+
+      /* ===== Apple / iOS style layer ===== */
+      :root{
+        --red:#e10600; --red-dark:#c10500; --ink:#1c1c1e; --ink2:#8a8a8e;
+        --bg:#f2f2f7; --card:#ffffff; --track:#e9e9ee; --dim:#c7c7cc;
+        --radius:20px; --shadow:0 1px 2px rgba(0,0,0,.04),0 8px 28px rgba(0,0,0,.06);
+        --hairline:rgba(60,60,67,.12);
+        --glass:rgba(255,255,255,.72); --glass-solid:rgba(255,255,255,.94);
+      }
+      body{background:var(--bg);
+        font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display",
+        "PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+        -webkit-font-smoothing:antialiased}
+      .wrap{max-width:1020px;padding-left:20px;padding-right:20px}
+      /* Large Title, left aligned like iOS */
+      header{text-align:left;padding:14px 2px 18px}
+      .logo{display:none}
+      h1{font-size:clamp(32px,8vw,40px);font-weight:700;letter-spacing:-.02em}
+      h1 .accent{color:var(--ink)}
+      .tagline{margin:6px 0 0;font-size:15px;color:var(--ink2);max-width:520px}
+      .status{margin-top:14px;background:var(--glass-solid);border:.5px solid var(--hairline);
+        box-shadow:0 1px 4px rgba(0,0,0,.05);font-size:12.5px}
+      @supports ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){
+        .status{background:var(--glass);
+          -webkit-backdrop-filter:blur(18px) saturate(180%);
+          backdrop-filter:blur(18px) saturate(180%)}
+        .live-badge{background:rgba(28,28,30,.62);
+          -webkit-backdrop-filter:blur(18px) saturate(180%);
+          backdrop-filter:blur(18px) saturate(180%)}
+        .face-chip,.history-clear{background:var(--glass)}
+      }
+      .card{border-radius:var(--radius);box-shadow:var(--shadow)}
+      .stage{background:#000;border-radius:0}
+      .empty{color:#aeaeb2}
+      /* iOS filled / gray buttons */
+      .btn{border-radius:14px;font-weight:600;letter-spacing:-.01em;
+        transition:transform .18s cubic-bezier(.2,1.4,.4,1),background .15s,opacity .15s}
+      .btn:active{transform:scale(.97);opacity:.85}
+      .btn-primary{background:var(--red);box-shadow:none}
+      .btn-hero{border-radius:16px;min-height:66px}
+      .btn-hero small{font-weight:500}
+      .btn-ghost{background:rgba(120,120,128,.12);color:var(--ink)}
+      .samples{color:var(--ink2)}
+      .sample-btn{border:.5px solid var(--hairline);border-radius:14px}
+      .sample-btn img{border-radius:10px}
+      .hint{color:var(--ink2)}
+      /* result: clean, type-driven */
+      .result-card{padding:28px 24px 24px}
+      .big-emoji-wrap{background:radial-gradient(circle at 50% 62%,#f2f2f7 0 58%,transparent 59%)}
+      .big-emotion{font-weight:700;letter-spacing:-.02em}
+      .conf-pill{background:rgba(225,6,0,.09);color:var(--red-dark);font-weight:600}
+      .bar-track{height:8px;background:var(--track)}
+      .bar-row{font-size:14.5px}
+      .bar-row .name{font-weight:500}
+      .bar-row.top .bar-fill{background:var(--red)}
+      .face-chip{border:.5px solid var(--hairline);font-weight:600;
+        transition:transform .18s cubic-bezier(.2,1.4,.4,1)}
+      .face-chip.selected{border-color:transparent;background:rgba(225,6,0,.10);color:var(--red-dark)}
+      /* grouped list card (history) */
+      .history-card{padding:20px 22px}
+      .history-head h2{font-size:20px;font-weight:700;letter-spacing:-.01em}
+      .history-clear{background:rgba(120,120,128,.12);color:var(--ink);font-weight:600}
+      .dist-chip{background:#f2f2f7;border:0;font-weight:600}
+      .history-list{gap:0}
+      .history-list li{padding:10px 0;border-top:.5px solid var(--hairline)}
+      .history-list li:first-child{border-top:0}
+      .privacy{color:var(--ink2)}
+      details.about summary{color:var(--ink2)}
+      .about-body{background:#fff;border:.5px solid var(--hairline);border-radius:16px}
+      footer{color:#aeaeb2}
+      /* camera sheet */
+      .camera{background:rgba(0,0,0,.97)}
+      .camera video{border-radius:20px}
+      .camera .btn-ghost{background:rgba(120,120,128,.32);color:#fff}
+      .live-badge{font-weight:600}
+      .face-box{border-radius:14px}
     </style>
   </head>
   <body>
     <main class="wrap">
       <header>
         <div class="logo" aria-hidden="true">
-          <img src="assets/emoji-surprised.png?v=3" alt="" />
-          <img src="assets/emoji-happy.png?v=3" alt="" />
-          <img src="assets/emoji-neutral.png?v=3" alt="" />
+          <img src="assets/emoji-surprised.png?v=4" alt="" />
+          <img src="assets/emoji-happy.png?v=4" alt="" />
+          <img src="assets/emoji-neutral.png?v=4" alt="" />
         </div>
         <h1>Emoji <span class="accent">表情自动识别</span></h1>
-        <p class="tagline">打开摄像头做个表情，它会实时猜出你的表情，亮出对应的 Emoji；也可以上传一张照片识别。</p>
+        <p class="tagline">打开摄像头做个表情，它会实时猜出你的表情，亮出对应的 Emoji；合照也可以，每张脸都有自己的 Emoji。</p>
         <span class="status"><span class="dot" id="modelDot"></span><span id="modelStatus">准备中…</span>
           <span aria-hidden="true">·</span><span class="dot" id="detectDot"></span><span id="detectStatus">自动找脸准备中…</span></span>
       </header>
@@ -179,11 +293,7 @@
               <p>你的照片会显示在这里<br />表情和 Emoji 一起出结果</p>
             </div>
             <img class="photo" id="photo" alt="待识别的照片" hidden />
-            <div class="face-box" id="faceBox">
-              <span class="tag" id="faceTag">把框对准脸</span>
-              <img class="box-emoji" id="boxEmoji" alt="" />
-              <span class="handle" id="faceHandle" aria-hidden="true">⤡</span>
-            </div>
+            <div class="face-layer" id="faceLayer"></div>
           </div>
           <div class="actions">
             <button class="btn btn-primary btn-hero" id="cameraBtn" type="button"><span>📷 实时检测</span><small>打开摄像头，表情实时变 Emoji · 推荐</small></button>
@@ -192,9 +302,9 @@
           <div class="samples">
             <span>没照片？先试试示例</span>
             <button class="sample-btn" id="sampleSurprised" type="button" aria-label="示例：惊讶的表情">
-              <img src="assets/sample-kelly.jpg?v=3" alt="" /></button>
+              <img src="assets/sample-kelly.jpg?v=4" alt="" /></button>
             <button class="sample-btn" id="sampleNeutral" type="button" aria-label="示例：平静的表情">
-              <img src="assets/sample-a.jpg?v=3" alt="" /></button>
+              <img src="assets/sample-a.jpg?v=4" alt="" /></button>
           </div>
           <p class="hint" id="hint">正在准备，稍等一下下。</p>
           <input class="sr-only" type="file" id="fileInput" accept="image/*" />
@@ -202,23 +312,35 @@
 
         <section class="card result-card" aria-label="识别结果" aria-live="polite">
           <div class="big-emoji-wrap">
-            <img class="big-emoji waiting" id="bigEmoji" src="assets/emoji-neutral.png?v=3" alt="等待识别" />
+            <img class="big-emoji waiting" id="bigEmoji" src="assets/emoji-neutral.png?v=4" alt="等待识别" />
           </div>
           <div class="result-label">你的表情是</div>
           <div class="big-emotion" id="bigEmotion">—</div>
           <div class="big-en" id="bigEn">waiting</div>
           <span class="conf-pill">把握 <span class="num" id="bigConf">--%</span></span>
           <p class="verdict" id="verdict">点「实时检测」对着镜头做个表情，或者上传照片、点示例图试试。</p>
+          <div class="face-list" id="faceList" aria-label="照片里的人脸"></div>
           <div class="bars" id="bars"></div>
         </section>
       </div>
+
+      <section class="card history-card" aria-label="最近识别记录">
+        <div class="history-head">
+          <h2>最近的心情记录</h2>
+          <button class="history-clear" id="historyClear" type="button">清空</button>
+        </div>
+        <p class="history-note">只记录表情和时间，不存照片；数据只存在这台手机的浏览器里，最多保留最近 100 条。</p>
+        <div class="history-dist" id="historyDist"></div>
+        <ul class="history-list" id="historyList"></ul>
+        <p class="history-empty" id="historyEmpty">还没有记录。拍一张或上传照片识别后，这里会留下你的心情足迹。</p>
+      </section>
 
       <p class="privacy">🔒 照片只在你的手机里识别，不会上传到任何地方。</p>
 
       <details class="about">
         <summary>关于这个小工具 ›</summary>
         <div class="about-body">
-          <p>它能认出 7 种表情：生气、厌恶、害怕、开心、难过、惊讶、平静。识别在浏览器本地完成，照片不离开你的设备。</p>
+          <p>它能认出 7 种表情：生气、厌恶、害怕、开心、难过、惊讶、平静。合照最多同时识别 8 张脸（再多就挑最大的 8 张，免得手机累）。识别在浏览器本地完成，照片不离开你的设备。</p>
           <p>背后的模型在 fer2013 表情数据集上训练，测试准确率约 65.7%（2019 年的原版模型约 53.3%）。表情本来就不好猜，认错了别介意，再做一个夸张点的试试。</p>
           <div class="input-preview">
             <canvas id="facePreview" width="48" height="48" aria-label="模型实际看到的灰度人脸"></canvas>
@@ -233,7 +355,7 @@
     <div class="camera" id="camera" role="dialog" aria-label="拍照识别">
       <div class="camera-stage" id="cameraStage">
         <video id="cameraVideo" autoplay playsinline muted></video>
-        <div class="live-box" id="liveBox"></div>
+        <div class="live-layer" id="liveLayer"></div>
         <div class="live-badge" id="liveBadge">
           <img id="liveEmoji" alt="" />
           <span id="liveText">把脸放进画面…</span>
@@ -253,21 +375,20 @@
 
         // emoji 图来自原项目 data/emojis（120x120 PNG），char 是图片加载失败时的文字兜底
         var LABELS = [
-          { en: 'angry',     zh: '生气', char: '😠', emoji: 'assets/emoji-angry.png?v=3' },
-          { en: 'disgusted', zh: '厌恶', char: '🤢', emoji: 'assets/emoji-disgusted.png?v=3' },
-          { en: 'fearful',   zh: '害怕', char: '😨', emoji: 'assets/emoji-fearful.png?v=3' },
-          { en: 'happy',     zh: '开心', char: '😄', emoji: 'assets/emoji-happy.png?v=3' },
-          { en: 'sad',       zh: '难过', char: '😢', emoji: 'assets/emoji-sad.png?v=3' },
-          { en: 'surprised', zh: '惊讶', char: '😮', emoji: 'assets/emoji-surprised.png?v=3' },
-          { en: 'neutral',   zh: '平静', char: '😐', emoji: 'assets/emoji-neutral.png?v=3' }
+          { en: 'angry',     zh: '生气', char: '😠', emoji: 'assets/emoji-angry.png?v=4' },
+          { en: 'disgusted', zh: '厌恶', char: '🤢', emoji: 'assets/emoji-disgusted.png?v=4' },
+          { en: 'fearful',   zh: '害怕', char: '😨', emoji: 'assets/emoji-fearful.png?v=4' },
+          { en: 'happy',     zh: '开心', char: '😄', emoji: 'assets/emoji-happy.png?v=4' },
+          { en: 'sad',       zh: '难过', char: '😢', emoji: 'assets/emoji-sad.png?v=4' },
+          { en: 'surprised', zh: '惊讶', char: '😮', emoji: 'assets/emoji-surprised.png?v=4' },
+          { en: 'neutral',   zh: '平静', char: '😐', emoji: 'assets/emoji-neutral.png?v=4' }
         ];
 
         var stage = document.getElementById('stage');
         var photo = document.getElementById('photo');
         var emptyState = document.getElementById('emptyState');
-        var faceBox = document.getElementById('faceBox');
-        var faceTag = document.getElementById('faceTag');
-        var faceHandle = document.getElementById('faceHandle');
+        var faceLayer = document.getElementById('faceLayer');
+        var faceList = document.getElementById('faceList');
         var hint = document.getElementById('hint');
         var fileInput = document.getElementById('fileInput');
         var modelDot = document.getElementById('modelDot');
@@ -279,7 +400,6 @@
         var barsEl = document.getElementById('bars');
         var preview = document.getElementById('facePreview');
         var bigEmoji = document.getElementById('bigEmoji');
-        var boxEmoji = document.getElementById('boxEmoji');
         var detectDot = document.getElementById('detectDot');
         var detectStatus = document.getElementById('detectStatus');
 
@@ -288,8 +408,12 @@
         var engine = null; // 'ort' (ONNX Runtime WASM) or 'js' (built-in fallback)
         var modelReady = false;
         var currentImg = null;      // HTMLImageElement with natural size
-        var box = null;             // {x,y,size} in natural pixels, square
+        var faces = [];             // [{box:{x,y,size}, probs, top, score, manual}]
+        var selectedFace = 0;
         var inferSeq = 0;
+        var MAX_FACES = 8;
+        function selFace() { return faces[selectedFace] || null; }
+        function curBox() { var f = selFace(); return f ? f.box : null; }
 
         /* ---------- probability bars (built once, updated in place) ---------- */
         var barRows = LABELS.map(function (label) {
@@ -324,7 +448,7 @@
         var SEG_SIZES = [216,24,10368,48,20736,48,41472,96,82944,96,9216,96,96,672,7];
         function loadModel() {
           setStatus('准备中…', '');
-          return fetch('assets/weights.bin?v=3')
+          return fetch('assets/weights.bin?v=4')
             .then(function (r) {
               if (!r.ok) throw new Error('weights ' + r.status);
               return r.arrayBuffer();
@@ -682,7 +806,7 @@
         }
         function loadDetector() {
           if (detectorPromise) return detectorPromise;
-          detectorPromise = fetch('assets/cascade.bin?v=3')
+          detectorPromise = fetch('assets/cascade.bin?v=4')
             .then(function (r) {
               if (!r.ok) throw new Error('cascade ' + r.status);
               return r.arrayBuffer();
@@ -700,11 +824,12 @@
           return detectorPromise;
         }
 
-        // Detect the largest face in an image/video/canvas. Returns a square
-        // box {x,y,size} in source pixels, or null. Runs on a downscaled
-        // grayscale copy so a 12MP selfie costs ~tens of ms.
-        function detectFacePico(source, srcW, srcH, maxDim) {
-          if (!cascadeClassify || !srcW || !srcH) return null;
+        // Detect faces (up to MAX_FACES) in an image/video/canvas.
+        // Returns {faces:[{box:{x,y,size},score}], brightness, bestScore,
+        // weakCount} in source pixels. Runs on a downscaled grayscale copy.
+        function detectFacesPico(source, srcW, srcH, maxDim) {
+          var empty = { faces: [], brightness: 128, bestScore: 0, weakCount: 0 };
+          if (!cascadeClassify || !srcW || !srcH) return empty;
           var scale = Math.min(1, maxDim / Math.max(srcW, srcH));
           var w = Math.max(1, Math.round(srcW * scale));
           var h = Math.max(1, Math.round(srcH * scale));
@@ -714,92 +839,184 @@
           ctx.drawImage(source, 0, 0, w, h);
           var data = ctx.getImageData(0, 0, w, h).data;
           var gray = new Uint8Array(w * h);
+          var lumSum = 0, lumN = 0;
           for (var i = 0; i < w * h; i++) {
             gray[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] +
                       0.114 * data[i * 4 + 2];
+            if (i % 16 === 0) { lumSum += gray[i]; lumN++; }
           }
           var image = { pixels: gray, nrows: h, ncols: w, ldim: w };
-          var minsize = Math.max(24, Math.round(Math.min(w, h) * 0.07));
-          var passes = minsize > 24 ? [minsize, 24] : [minsize];
-          for (var pi = 0; pi < passes.length; pi++) {
-            var dets = pico.cluster_detections(
-              pico.run_cascade(image, cascadeClassify, {
-                shiftfactor: 0.1,
-                minsize: passes[pi],
-                maxsize: Math.max(w, h),
-                scalefactor: 1.1
-              }), 0.2);
-            var best = null;
-            dets.forEach(function (d) {
-              // d = [row, col, size, score]; score > 5 is pico's empirical
-              // face threshold. Among faces, take the largest (the subject).
-              if (d[3] > 5 && (!best || d[2] > best[2])) best = d;
+          // Small enough minsize to catch group-photo faces, large enough
+          // to keep false positives and runtime in check.
+          var minsize = Math.max(20, Math.round(Math.min(w, h) * 0.045));
+          var dets = pico.cluster_detections(
+            pico.run_cascade(image, cascadeClassify, {
+              shiftfactor: 0.1,
+              minsize: minsize,
+              maxsize: Math.max(w, h),
+              scalefactor: 1.1
+            }), 0.2);
+          var bestScore = 0, weakCount = 0, cands = [];
+          dets.forEach(function (d) {
+            // d = [row, col, size, score]; score > 5 is pico's empirical
+            // face threshold.
+            if (d[3] > bestScore) bestScore = d[3];
+            if (d[3] > 5) cands.push(d);
+            else if (d[3] > 2.5) weakCount++;
+          });
+          // NMS: cluster_detections already merges near-duplicates; this
+          // extra pass drops heavily-overlapping leftovers, keeping the
+          // higher score (then the larger box).
+          cands.sort(function (a, b) { return (b[3] - a[3]) || (b[2] - a[2]); });
+          var kept = [];
+          cands.forEach(function (d) {
+            var dup = kept.some(function (k) {
+              var ox = Math.max(0, Math.min(d[1] + d[2] / 2, k[1] + k[2] / 2) -
+                                   Math.max(d[1] - d[2] / 2, k[1] - k[2] / 2));
+              var oy = Math.max(0, Math.min(d[0] + d[2] / 2, k[0] + k[2] / 2) -
+                                   Math.max(d[0] - d[2] / 2, k[0] - k[2] / 2));
+              var inter = ox * oy;
+              var union = d[2] * d[2] + k[2] * k[2] - inter;
+              return union > 0 && inter / union > 0.35;
             });
-            if (best) {
+            if (!dup) kept.push(d);
+          });
+          // Largest faces first for the cap, then left-to-right for display.
+          kept.sort(function (a, b) { return b[2] - a[2]; });
+          kept = kept.slice(0, MAX_FACES);
+          kept.sort(function (a, b) { return a[1] - b[1]; });
+          return {
+            faces: kept.map(function (d) {
               return {
-                x: (best[1] - best[2] / 2) / scale,
-                y: (best[0] - best[2] / 2) / scale,
-                size: best[2] / scale
+                box: {
+                  x: (d[1] - d[2] / 2) / scale,
+                  y: (d[0] - d[2] / 2) / scale,
+                  size: d[2] / scale
+                },
+                score: d[3]
               };
-            }
-          }
-          return null;
+            }),
+            brightness: lumN ? lumSum / lumN : 128,
+            bestScore: bestScore,
+            weakCount: weakCount
+          };
         }
 
-        /* ---------- face box ---------- */
-        function clampBox() {
-          var W = currentImg.naturalWidth, H = currentImg.naturalHeight;
-          box.size = Math.max(24, Math.min(box.size, W, H));
-          box.x = Math.max(0, Math.min(box.x, W - box.size));
-          box.y = Math.max(0, Math.min(box.y, H - box.size));
+        // Why might no face have been found? Give the user something
+        // actionable instead of a shrug.
+        function noFaceReason(diag) {
+          if (diag && diag.brightness < 55) {
+            return '画面有点暗，脸藏在阴影里了。找个亮一点的地方，或者开个灯再试试。';
+          }
+          if (diag && diag.weakCount > 0) {
+            return '好像有张脸，但看不太清——可能是侧着脸或被挡住了。把脸正对镜头、露出整张脸会好很多。';
+          }
+          return '没找到脸。离镜头近一点、让脸大一点，正对镜头试试。';
         }
-        function renderBox() {
-          if (!currentImg || !box) { faceBox.style.display = 'none'; return; }
+
+        /* ---------- face boxes (multi-face) ---------- */
+        function clampBox(b) {
           var W = currentImg.naturalWidth, H = currentImg.naturalHeight;
-          // The img is object-fit:contain inside the stage; compute its drawn rect.
+          b.size = Math.max(24, Math.min(b.size, W, H));
+          b.x = Math.max(0, Math.min(b.x, W - b.size));
+          b.y = Math.max(0, Math.min(b.y, H - b.size));
+          return b;
+        }
+        function stageGeom() {
+          var W = currentImg.naturalWidth, H = currentImg.naturalHeight;
           var stageRect = stage.getBoundingClientRect();
-          var scale = Math.min(stageRect.width / W, photo.getBoundingClientRect().height / H || stageRect.width / W);
-          var drawnW = W * scale, drawnH = H * scale;
-          var offX = (stageRect.width - drawnW) / 2;
-          var offY = (stageRect.height - drawnH) / 2;
-          faceBox.style.display = 'block';
-          faceBox.style.left = (offX + box.x * scale) + 'px';
-          faceBox.style.top = (offY + box.y * scale) + 'px';
-          faceBox.style.width = (box.size * scale) + 'px';
-          faceBox.style.height = (box.size * scale) + 'px';
+          var scale = Math.min(stageRect.width / W,
+                               photo.getBoundingClientRect().height / H || stageRect.width / W);
+          return {
+            scale: scale,
+            offX: (stageRect.width - W * scale) / 2,
+            offY: (stageRect.height - H * scale) / 2
+          };
         }
-        window.addEventListener('resize', renderBox);
+        function renderBoxes() {
+          faceLayer.innerHTML = '';
+          if (!currentImg || !faces.length) return;
+          var g = stageGeom();
+          faces.forEach(function (f, idx) {
+            var el = document.createElement('div');
+            el.className = 'face-box' + (idx === selectedFace ? ' selected' : '');
+            el.style.display = 'block';
+            el.style.left = (g.offX + f.box.x * g.scale) + 'px';
+            el.style.top = (g.offY + f.box.y * g.scale) + 'px';
+            el.style.width = (f.box.size * g.scale) + 'px';
+            el.style.height = (f.box.size * g.scale) + 'px';
+            var label = f.top != null ? LABELS[f.top] : null;
+            el.innerHTML =
+              '<span class="tag">' + (faces.length > 1 ? (idx + 1) + '号 · ' : '') +
+              (label ? label.zh : (f.manual ? '把框对准脸' : '识别中…')) + '</span>' +
+              (label ? '<img class="box-emoji" src="' + label.emoji + '" alt="" style="display:block" />' : '') +
+              (idx === selectedFace ? '<span class="handle" aria-hidden="true">⤡</span>' : '');
+            el.addEventListener('pointerdown', function (e) {
+              if (idx !== selectedFace) {
+                e.preventDefault(); e.stopPropagation();
+                selectFace(idx);
+                return;
+              }
+              onPointerDown(e.target.classList.contains('handle') ? 'resize' : 'move')(e);
+            });
+            faceLayer.appendChild(el);
+          });
+        }
+        window.addEventListener('resize', renderBoxes);
+
+        function renderFaceList() {
+          faceList.innerHTML = '';
+          if (faces.length < 2) return;
+          faces.forEach(function (f, idx) {
+            if (f.top == null) return;
+            var label = LABELS[f.top];
+            var chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'face-chip' + (idx === selectedFace ? ' selected' : '');
+            chip.innerHTML = '<img src="' + label.emoji + '" alt="" />' +
+              (idx + 1) + '号 ' + label.zh +
+              ' <small>' + Math.round(f.probs[f.top] * 100) + '%</small>';
+            chip.addEventListener('click', function () { selectFace(idx); });
+            faceList.appendChild(chip);
+          });
+        }
+
+        function selectFace(idx) {
+          if (idx < 0 || idx >= faces.length) return;
+          selectedFace = idx;
+          renderBoxes();
+          renderFaceList();
+          var f = faces[idx];
+          if (f.probs) { renderResult(f.probs); drawPreview(f); }
+        }
 
         function defaultBox() {
           var W = currentImg.naturalWidth, H = currentImg.naturalHeight;
-          if (W <= 64 && H <= 64) { // already a tiny face crop (e.g. 48x48)
+          if (W <= 64 && H <= 64) {
             return { x: 0, y: 0, size: Math.min(W, H) };
           }
           var size = Math.min(W, H) * 0.6;
           return { x: (W - size) / 2, y: (H - size) / 2, size: size };
         }
 
-        function detectFaceNative(img) {
-          if (!('FaceDetector' in window)) return Promise.resolve(null);
+        function detectFacesNative(img) {
+          if (!('FaceDetector' in window)) return Promise.resolve([]);
           try {
-            var detector = new FaceDetector({ fastMode: true, maxDetectedFaces: 5 });
-            return detector.detect(img).then(function (faces) {
-              if (!faces || !faces.length) return null;
-              var best = faces[0];
-              faces.forEach(function (f) {
-                if (f.boundingBox.width * f.boundingBox.height >
-                    best.boundingBox.width * best.boundingBox.height) best = f;
-              });
-              var b = best.boundingBox;
-              var size = Math.max(b.width, b.height);
-              return {
-                x: b.x + b.width / 2 - size / 2,
-                y: b.y + b.height / 2 - size / 2,
-                size: size
-              };
-            }).catch(function () { return null; });
+            var detector = new FaceDetector({ fastMode: true, maxDetectedFaces: MAX_FACES });
+            return detector.detect(img).then(function (found) {
+              if (!found || !found.length) return [];
+              return found.slice(0, MAX_FACES).map(function (f) {
+                var b = f.boundingBox;
+                var size = Math.max(b.width, b.height);
+                return {
+                  box: { x: b.x + b.width / 2 - size / 2,
+                         y: b.y + b.height / 2 - size / 2, size: size },
+                  score: 10
+                };
+              }).sort(function (a, b) { return a.box.x - b.box.x; });
+            }).catch(function () { return []; });
           } catch (e) {
-            return Promise.resolve(null);
+            return Promise.resolve([]);
           }
         }
 
@@ -825,10 +1042,9 @@
           return gray;
         }
 
-        function face48Gray() {
+        function drawPreview(f) {
           var gray = cropGray48(currentImg, currentImg.naturalWidth,
-                                currentImg.naturalHeight, box);
-          // preview: what the model sees
+                                currentImg.naturalHeight, f.box);
           var pctx = preview.getContext('2d');
           var pimg = pctx.createImageData(48, 48);
           for (var j = 0; j < 48 * 48; j++) {
@@ -876,24 +1092,51 @@
           return views;
         }
 
-        function infer() {
-          if (!modelReady || !currentImg || !box) return;
+        function inferFaceTTA(f) {
+          var views = ttaViews(cropGray48(currentImg, currentImg.naturalWidth,
+                                          currentImg.naturalHeight, f.box));
+          var avg = [0, 0, 0, 0, 0, 0, 0];
+          views.forEach(function (v) {
+            var pr = jsForward(v);
+            for (var c = 0; c < 7; c++) avg[c] += pr[c] / views.length;
+          });
+          var sum = avg.reduce(function (a, b) { return a + b; }, 0);
+          f.probs = avg.map(function (x) { return x / sum; });
+          f.top = 0;
+          f.probs.forEach(function (x, i) { if (x > f.probs[f.top]) f.top = i; });
+          return f;
+        }
+
+        // Infer every face (TTA each), yielding between faces so the UI
+        // stays responsive on group photos. onDone(faces) when finished.
+        function inferFaces(onDone) {
+          if (!modelReady || !currentImg || !faces.length) return;
           var seq = ++inferSeq;
-          var views = ttaViews(face48Gray());
-          function done(avg) {
+          var idx = 0;
+          (function step() {
             if (seq !== inferSeq) return;
-            var sum = avg.reduce(function (a, b) { return a + b; }, 0);
-            renderResult(avg.map(function (p) { return p / sum; }));
-          }
-          var avgJs = [0, 0, 0, 0, 0, 0, 0];
-            var idx = 0;
-            (function step() {
-              if (seq !== inferSeq) return;
-              if (idx >= views.length) { done(avgJs); return; }
-              var p = jsForward(views[idx++]);
-              for (var c = 0; c < 7; c++) avgJs[c] += p[c] / 7;
-              setTimeout(step, 0);
-            })();
+            if (idx >= faces.length) {
+              renderBoxes(); renderFaceList();
+              var f = selFace();
+              if (f && f.probs) { renderResult(f.probs); drawPreview(f); }
+              if (onDone) onDone();
+              return;
+            }
+            inferFaceTTA(faces[idx++]);
+            renderBoxes(); renderFaceList();
+            var cur = selFace();
+            if (cur && cur.probs) { renderResult(cur.probs); drawPreview(cur); }
+            setTimeout(step, 0);
+          })();
+        }
+
+        function inferSelected() {
+          var f = selFace();
+          if (!modelReady || !currentImg || !f) return;
+          inferSeq++;
+          inferFaceTTA(f);
+          renderBoxes(); renderFaceList();
+          renderResult(f.probs); drawPreview(f);
         }
 
         // One 48x48 view -> 7 probabilities (live camera monitoring;
@@ -916,8 +1159,6 @@
           }
           bigEmoji.classList.remove('waiting');
           bigEmoji.alt = LABELS[top].zh + ' ' + LABELS[top].char;
-          boxEmoji.src = LABELS[top].emoji;
-          boxEmoji.style.display = 'block';
           bigEmotion.textContent = LABELS[top].zh;
           bigEn.textContent = LABELS[top].en;
           bigConf.textContent = (probs[top] * 100).toFixed(1) + '%';
@@ -943,27 +1184,27 @@
         }
 
         /* ---------- loading an image ---------- */
-        function showImage(img, sourceLabel) {
+        function showImage(img, sourceLabel, saveHistory) {
           currentImg = img;
           photo.src = img.src;
           photo.hidden = false;
           emptyState.style.display = 'none';
-          box = defaultBox();
-          clampBox();
-          renderBox();
-          boxEmoji.style.display = 'none';
           bigEmoji.classList.add('waiting');
+          faceList.innerHTML = '';
           var W = img.naturalWidth, H = img.naturalHeight;
-          if (W <= 128 && H <= 128) { // the image itself is one face crop
-            box = { x: 0, y: 0, size: Math.min(W, H) };
-            clampBox();
-            renderBox();
-            faceTag.textContent = '就是这张脸';
+          if (W <= 128 && H <= 128) {
+            faces = [{ box: clampBox({ x: 0, y: 0, size: Math.min(W, H) }),
+                       probs: null, top: null, score: 10, manual: false }];
+            selectedFace = 0;
+            renderBoxes();
             setHint(sourceLabel + '正在识别表情…');
-            infer();
+            inferFaces(function () { if (saveHistory) recordHistory(); });
             return;
           }
-          faceTag.textContent = '正在找脸…';
+          faces = [{ box: clampBox(defaultBox()), probs: null, top: null,
+                     score: 0, manual: true }];
+          selectedFace = 0;
+          renderBoxes();
           setHint(sourceLabel + '正在找脸，马上就好…');
           var detectorWait = Promise.race([
             loadDetector(),
@@ -971,32 +1212,47 @@
           ]);
           detectorWait.then(function () {
             if (currentImg !== img) return null;
-            var found = null;
-            try { found = detectFacePico(img, W, H, 640); } catch (e) { found = null; }
-            if (found) return found;
-            return detectFaceNative(img); // Chrome/Android fallback
-          }).then(function (found) {
-            if (currentImg !== img) return;
-            if (found) {
-              box = found; clampBox(); renderBox();
-              faceTag.textContent = '找到啦 · 可拖动微调';
-              setHint(sourceLabel + '找到脸啦！框得不准就拖一拖，松手会自动重新识别。');
+            var diag = null;
+            try { diag = detectFacesPico(img, W, H, 800); } catch (e) { diag = null; }
+            if (diag && diag.faces.length) return { found: diag.faces, diag: diag };
+            return detectFacesNative(img).then(function (found) {
+              return { found: found, diag: diag };
+            });
+          }).then(function (res) {
+            if (currentImg !== img || !res) return;
+            if (res.found.length) {
+              faces = res.found.map(function (f) {
+                return { box: clampBox(f.box), probs: null, top: null,
+                         score: f.score, manual: false };
+              });
+              // Default to the largest face (usually the subject).
+              selectedFace = 0;
+              faces.forEach(function (f, i) {
+                if (f.box.size > faces[selectedFace].box.size) selectedFace = i;
+              });
+              renderBoxes();
+              setHint(sourceLabel + (faces.length > 1
+                ? '找到 ' + faces.length + ' 张脸！点任意一张脸或下面的小标签，看 TA 的表情详情。'
+                : '找到脸啦！框得不准就拖一拖，松手会自动重新识别。'));
             } else {
-              faceTag.textContent = '没找到脸 · 把框对准脸';
-              setHint(sourceLabel + '没找到脸（侧脸或光线太暗时容易这样），把框拖到脸上对准就好。');
+              faces = [{ box: clampBox(defaultBox()), probs: null, top: null,
+                         score: 0, manual: true }];
+              selectedFace = 0;
+              renderBoxes();
+              setHint(sourceLabel + noFaceReason(res.diag) +
+                      '也可以把框拖到脸上对准，松手自动识别。');
             }
-            infer();
+            inferFaces(function () { if (saveHistory) recordHistory(); });
           }).catch(function () {
             if (currentImg !== img) return;
-            faceTag.textContent = '把框对准脸';
             setHint(sourceLabel + '把框拖到脸上对准，松手自动识别。');
-            infer();
+            inferFaces(function () { if (saveHistory) recordHistory(); });
           });
         }
 
-        function loadFromSrc(src, sourceLabel) {
+        function loadFromSrc(src, sourceLabel, saveHistory) {
           var img = new Image();
-          img.onload = function () { showImage(img, sourceLabel); };
+          img.onload = function () { showImage(img, sourceLabel, saveHistory); };
           img.onerror = function () { setHint('这张图片没打开成功，换一张试试。'); };
           img.src = src;
         }
@@ -1006,8 +1262,67 @@
             return;
           }
           var url = URL.createObjectURL(file);
-          loadFromSrc(url, '');
+          loadFromSrc(url, '', true);
         }
+
+        /* ---------- history (localStorage, no photos) ---------- */
+        var HISTORY_KEY = 'emoji-fer-history-v1';
+        function loadHistory() {
+          try {
+            var arr = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+            return Array.isArray(arr) ? arr.filter(function (e) {
+              return e && LABELS.some(function (l) { return l.en === e.en; });
+            }) : [];
+          } catch (e) { return []; }
+        }
+        function recordHistory() {
+          var done = faces.filter(function (f) { return f.top != null; });
+          if (!done.length) return;
+          var arr = loadHistory();
+          var now = Date.now();
+          done.forEach(function (f) {
+            arr.unshift({ t: now, en: LABELS[f.top].en,
+                          conf: Math.round(f.probs[f.top] * 100) });
+          });
+          try {
+            localStorage.setItem(HISTORY_KEY, JSON.stringify(arr.slice(0, 100)));
+          } catch (e) { /* private mode etc: history just won't persist */ }
+          renderHistory();
+        }
+        function renderHistory() {
+          var arr = loadHistory();
+          var list = document.getElementById('historyList');
+          var dist = document.getElementById('historyDist');
+          var empty = document.getElementById('historyEmpty');
+          list.innerHTML = ''; dist.innerHTML = '';
+          empty.style.display = arr.length ? 'none' : 'block';
+          var counts = {};
+          arr.forEach(function (e) { counts[e.en] = (counts[e.en] || 0) + 1; });
+          LABELS.filter(function (l) { return counts[l.en]; })
+            .sort(function (a, b) { return counts[b.en] - counts[a.en]; })
+            .forEach(function (l) {
+              var chip = document.createElement('span');
+              chip.className = 'dist-chip';
+              chip.innerHTML = '<img src="' + l.emoji + '" alt="" />' + l.zh +
+                ' × ' + counts[l.en];
+              dist.appendChild(chip);
+            });
+          arr.slice(0, 20).forEach(function (e) {
+            var label = LABELS.filter(function (l) { return l.en === e.en; })[0];
+            var d = new Date(e.t);
+            var when = (d.getMonth() + 1) + '月' + d.getDate() + '日 ' +
+              ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+            var li = document.createElement('li');
+            li.innerHTML = '<img src="' + label.emoji + '" alt="" />' +
+              '<span class="h-main">' + label.zh + '</span>' +
+              '<span class="h-meta">把握 ' + e.conf + '% · ' + when + '</span>';
+            list.appendChild(li);
+          });
+        }
+        document.getElementById('historyClear').addEventListener('click', function () {
+          try { localStorage.removeItem(HISTORY_KEY); } catch (e) {}
+          renderHistory();
+        });
 
         /* ---------- box dragging ---------- */
         var drag = null;
@@ -1018,36 +1333,36 @@
         }
         function onPointerDown(mode) {
           return function (e) {
-            if (!currentImg || !box) return;
+            if (!currentImg || !curBox()) return;
             e.preventDefault();
             e.stopPropagation();
             drag = {
               mode: mode, startX: e.clientX, startY: e.clientY,
-              box: { x: box.x, y: box.y, size: box.size },
+              box: { x: curBox().x, y: curBox().y, size: curBox().size },
               scale: stageScale()
             };
             e.target.setPointerCapture && e.target.setPointerCapture(e.pointerId);
           };
         }
-        faceBox.addEventListener('pointerdown', onPointerDown('move'));
-        faceHandle.addEventListener('pointerdown', onPointerDown('resize'));
         window.addEventListener('pointermove', function (e) {
           if (!drag) return;
           var dx = (e.clientX - drag.startX) / drag.scale;
           var dy = (e.clientY - drag.startY) / drag.scale;
+          var b = curBox();
+          if (!b) return;
           if (drag.mode === 'move') {
-            box.x = drag.box.x + dx;
-            box.y = drag.box.y + dy;
+            b.x = drag.box.x + dx;
+            b.y = drag.box.y + dy;
           } else {
-            box.size = drag.box.size + Math.max(dx, dy);
+            b.size = drag.box.size + Math.max(dx, dy);
           }
-          clampBox();
-          renderBox();
+          clampBox(b);
+          renderBoxes();
         });
         window.addEventListener('pointerup', function () {
           if (!drag) return;
           drag = null;
-          infer();
+          inferSelected();
         });
 
         /* ---------- inputs ---------- */
@@ -1059,10 +1374,10 @@
           fileInput.value = '';
         });
         document.getElementById('sampleSurprised').addEventListener('click', function () {
-          loadFromSrc('assets/sample-kelly.jpg?v=3', '示例图：');
+          loadFromSrc('assets/sample-kelly.jpg?v=4', '示例图：', false);
         });
         document.getElementById('sampleNeutral').addEventListener('click', function () {
-          loadFromSrc('assets/sample-a.jpg?v=3', '示例图：');
+          loadFromSrc('assets/sample-a.jpg?v=4', '示例图：', false);
         });
 
         ['dragenter', 'dragover'].forEach(function (ev) {
@@ -1095,13 +1410,14 @@
         var cameraStage = document.getElementById('cameraStage');
         var video = document.getElementById('cameraVideo');
         var cameraHint = document.getElementById('cameraHint');
-        var liveBox = document.getElementById('liveBox');
+        var liveLayer = document.getElementById('liveLayer');
         var liveEmoji = document.getElementById('liveEmoji');
         var liveText = document.getElementById('liveText');
         var liveConf = document.getElementById('liveConf');
         var stream = null;
         var liveGen = 0;   // bumped on close so stale loops stop
-        var liveBusy = false;
+        var liveTracks = [];  // [{cx,cy,size,smooth:[7],shownTop,misses}]
+        var liveInterval = 260; // adaptive, ms between ticks
 
         function setLiveBadge(label, conf) {
           if (label) {
@@ -1120,51 +1436,123 @@
           }
         }
 
-        // Real-time monitoring while the camera is open: pico finds the
-        // face each tick, the FER model reads the expression, and the
-        // badge emoji follows. ~3 fps is plenty and kind to the battery.
+        // Real-time monitoring: pico finds up to MAX_FACES faces each
+        // tick, each tracked face gets EMA-smoothed probabilities with
+        // hysteresis so the emoji doesn't flicker between two classes.
+        // Tick interval adapts to measured cost (low-end phones stay
+        // smooth instead of queueing work).
         function liveLoop(gen) {
           if (gen !== liveGen || !stream) return;
-          setTimeout(function () { liveLoop(gen); }, 320);
-          if (liveBusy || !video.videoWidth) return;
-          if (!cascadeClassify) { setLiveBadge(null, '人脸检测加载中…'); return; }
-          if (!modelReady) { setLiveBadge(null, '表情模型加载中…'); return; }
+          var t0 = performance.now();
+          function schedule() {
+            var cost = performance.now() - t0;
+            // Aim to spend at most ~55% of the frame budget working.
+            var target = Math.max(200, Math.min(900, cost / 0.55));
+            liveInterval = liveInterval * 0.7 + target * 0.3;
+            if (gen === liveGen && stream) {
+              setTimeout(function () { liveLoop(gen); }, liveInterval);
+            }
+          }
+          if (!video.videoWidth) { schedule(); return; }
+          if (!cascadeClassify) { setLiveBadge(null, '人脸检测加载中…'); schedule(); return; }
+          if (!modelReady) { setLiveBadge(null, '表情模型加载中…'); schedule(); return; }
           var vw = video.videoWidth, vh = video.videoHeight;
           cameraStage.style.setProperty('--ar', vw / vh);
-          var found = null;
-          try { found = detectFacePico(video, vw, vh, 360); } catch (e) { found = null; }
-          if (!found) {
-            liveBox.style.display = 'none';
-            setLiveBadge(null, '把脸放进画面…');
+          var diag = null;
+          try { diag = detectFacesPico(video, vw, vh, 360); } catch (e) { diag = null; }
+          if (!diag || !diag.faces.length) {
+            liveTracks.forEach(function (t) { t.misses++; });
+            liveTracks = liveTracks.filter(function (t) { return t.misses < 3; });
+            if (!liveTracks.length) liveLayer.innerHTML = '';
+            setLiveBadge(null, diag && diag.brightness < 55
+              ? '有点暗，找个亮一点的地方…'
+              : (diag && diag.weakCount > 0
+                  ? '脸正对镜头、露出整张脸…'
+                  : '把脸放进画面，离镜头近一点…'));
+            schedule();
             return;
           }
-          // preview is mirrored (scaleX(-1)), so mirror the box too
-          liveBox.style.display = 'block';
-          liveBox.style.left = ((vw - found.x - found.size) / vw * 100) + '%';
-          liveBox.style.top = (found.y / vh * 100) + '%';
-          liveBox.style.width = (found.size / vw * 100) + '%';
-          liveBox.style.height = (found.size / vh * 100) + '%';
-          liveBusy = true;
-          var gray;
-          try {
-            gray = cropGray48(video, vw, vh, found);
-          } catch (e) {
-            liveBusy = false;
-            return;
+          // Match detections to tracks by center distance.
+          var used = {};
+          var nextTracks = [];
+          diag.faces.forEach(function (f) {
+            var cx = f.box.x + f.box.size / 2, cy = f.box.y + f.box.size / 2;
+            var best = null, bestDist = Infinity;
+            liveTracks.forEach(function (t, ti) {
+              if (used[ti]) return;
+              var d = Math.hypot(t.cx - cx, t.cy - cy);
+              if (d < bestDist) { bestDist = d; best = t; best._ti = ti; }
+            });
+            var track;
+            if (best && bestDist < Math.max(f.box.size, best.size) * 0.9) {
+              track = best; used[best._ti] = true;
+            } else {
+              track = { smooth: null, shownTop: null };
+            }
+            track.cx = cx; track.cy = cy; track.size = f.box.size;
+            track.box = f.box; track.misses = 0;
+            var probs = null;
+            try {
+              probs = Array.prototype.slice.call(
+                jsForward(cropGray48(video, vw, vh, f.box)));
+            } catch (e) { probs = null; }
+            if (probs) {
+              if (!track.smooth) {
+                track.smooth = probs.slice();
+              } else {
+                var alpha = 0.45; // EMA: responsive but not jittery
+                for (var c = 0; c < 7; c++) {
+                  track.smooth[c] += alpha * (probs[c] - track.smooth[c]);
+                }
+              }
+              var top = 0;
+              track.smooth.forEach(function (x, i) {
+                if (x > track.smooth[top]) top = i;
+              });
+              // Hysteresis: switch emoji only when the challenger clearly
+              // beats the currently shown class.
+              if (track.shownTop == null ||
+                  track.smooth[top] > track.smooth[track.shownTop] + 0.04) {
+                track.shownTop = top;
+              }
+            }
+            nextTracks.push(track);
+          });
+          liveTracks = nextTracks;
+          // Render boxes (preview mirrored, so mirror x too).
+          liveLayer.innerHTML = '';
+          var mainTrack = null;
+          liveTracks.forEach(function (t) {
+            if (!mainTrack || t.size > mainTrack.size) mainTrack = t;
+            var el = document.createElement('div');
+            el.className = 'live-box';
+            el.style.display = 'block';
+            el.style.left = ((vw - t.box.x - t.box.size) / vw * 100) + '%';
+            el.style.top = (t.box.y / vh * 100) + '%';
+            el.style.width = (t.box.size / vw * 100) + '%';
+            el.style.height = (t.box.size / vh * 100) + '%';
+            if (t.shownTop != null) {
+              el.innerHTML =
+                '<img class="live-emoji" src="' + LABELS[t.shownTop].emoji +
+                '" alt="" style="display:block" />' +
+                '<span class="live-tag">' + LABELS[t.shownTop].zh + ' ' +
+                Math.round(t.smooth[t.shownTop] * 100) + '%</span>';
+            }
+            liveLayer.appendChild(el);
+          });
+          if (mainTrack && mainTrack.shownTop != null) {
+            setLiveBadge(LABELS[mainTrack.shownTop],
+              Math.round(mainTrack.smooth[mainTrack.shownTop] * 100) + '%' +
+              (liveTracks.length > 1 ? ' · ' + liveTracks.length + ' 张脸' : ''));
           }
-          inferSingle(gray).then(function (probs) {
-            if (gen !== liveGen) return;
-            var top = 0;
-            probs.forEach(function (pr, i) { if (pr > probs[top]) top = i; });
-            setLiveBadge(LABELS[top], (probs[top] * 100).toFixed(0) + '%');
-          }).catch(function () { /* keep monitoring */ })
-            .then(function () { liveBusy = false; });
+          schedule();
         }
 
         function closeCamera() {
           liveGen++;
-          liveBusy = false;
-          liveBox.style.display = 'none';
+          liveTracks = [];
+          liveInterval = 260;
+          liveLayer.innerHTML = '';
           camera.classList.remove('open');
           if (stream) {
             stream.getTracks().forEach(function (t) { t.stop(); });
@@ -1186,7 +1574,7 @@
             stream = s;
             video.srcObject = s;
             setLiveBadge(null, '把脸放进画面…');
-            cameraHint.textContent = '对着镜头做个表情吧，emoji 会跟着你变。' +
+            cameraHint.textContent = '对着镜头做个表情吧，emoji 会跟着你变；朋友一起入镜也行，每张脸都有自己的 emoji。' +
               '满意了就点「拍一张」定格。';
             loadDetector();
             liveLoop(++liveGen);
@@ -1206,15 +1594,16 @@
           ctx.scale(-1, 1); // un-mirror the selfie preview
           ctx.drawImage(video, 0, 0);
           closeCamera();
-          loadFromSrc(canvas.toDataURL('image/jpeg', 0.92), '刚拍的照片：');
+          loadFromSrc(canvas.toDataURL('image/jpeg', 0.92), '刚拍的照片：', true);
         });
 
         /* ---------- boot: model + a sample so the page opens with data ---------- */
         loadDetector();
+        renderHistory();
         loadModel().then(function () {
-          if (currentImg) infer();
+          if (currentImg && faces.length) inferFaces(null);
         }).catch(function () { /* status already shown */ });
-        loadFromSrc('assets/sample-kelly.jpg?v=3', '示例图：');
+        loadFromSrc('assets/sample-kelly.jpg?v=4', '示例图：', false);
       })();
     </script>
   </body>
