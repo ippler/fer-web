@@ -9,8 +9,8 @@
     <title>Emoji 表情自动识别</title>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
     <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
-    <link rel="preload" href="https://cdn.jsdelivr.net/gh/ippler/fer-web@main/assets/weights.bin?v=9" as="fetch" crossorigin />
-    <link rel="preload" href="https://cdn.jsdelivr.net/gh/ippler/fer-web@main/assets/cascade.bin?v=9" as="fetch" crossorigin />
+    <link rel="preload" href="https://cdn.jsdelivr.net/gh/ippler/fer-web@main/assets/weights.bin?v=10" as="fetch" crossorigin />
+    <link rel="preload" href="https://cdn.jsdelivr.net/gh/ippler/fer-web@main/assets/cascade.bin?v=10" as="fetch" crossorigin />
     <style>
       :root{
         --red:#e10600; --red-dark:#b00500; --ink:#1c1c22; --ink2:#7a7a86;
@@ -644,14 +644,14 @@
           return pump();
         }
         function fetchAsset(name, key) {
-          return fetchWithTimeout(ASSET_CDN + name + '?v=9', 8000)
+          return fetchWithTimeout(ASSET_CDN + name + '?v=10', 8000)
             .then(function (r) {
               if (!r.ok) throw new Error(name + ' cdn ' + r.status);
               return readWithProgress(r, key);
             })
             .catch(function () {
               loadProgress[key] = 0; renderLoadProgress();
-              return fetch('assets/' + name + '?v=9').then(function (r) {
+              return fetch('assets/' + name + '?v=10').then(function (r) {
                 if (!r.ok) throw new Error(name + ' ' + r.status);
                 return readWithProgress(r, key);
               });
@@ -1094,19 +1094,44 @@
             }
           });
           // NMS: cluster_detections already merges near-duplicates; this
-          // extra pass drops heavily-overlapping leftovers, keeping the
-          // higher score (then the larger box).
+          // extra pass drops leftovers. Two duplicate shapes:
+          // 1. heavily overlapping boxes (IoU > 0.35): keep higher score.
+          // 2. nested boxes: pico sometimes fires again on the nose/mouth
+          //    region inside a real face, giving a small box contained in
+          //    the whole-face box. IoU stays low there, so also suppress
+          //    when the smaller box is mostly inside the larger one and
+          //    clearly smaller (side < 75%): the whole-face box wins
+          //    regardless of score. Distinct neighbouring faces are at
+          //    most partly overlapping, never 70% contained, so group
+          //    photos keep all their faces.
           cands.sort(function (a, b) { return (b[3] - a[3]) || (b[2] - a[2]); });
+          function overlapStats(d, k) {
+            var ox = Math.max(0, Math.min(d[1] + d[2] / 2, k[1] + k[2] / 2) -
+                                 Math.max(d[1] - d[2] / 2, k[1] - k[2] / 2));
+            var oy = Math.max(0, Math.min(d[0] + d[2] / 2, k[0] + k[2] / 2) -
+                                 Math.max(d[0] - d[2] / 2, k[0] - k[2] / 2));
+            var inter = ox * oy;
+            var union = d[2] * d[2] + k[2] * k[2] - inter;
+            var small = Math.min(d[2], k[2]), big = Math.max(d[2], k[2]);
+            return {
+              iou: union > 0 ? inter / union : 0,
+              contained: small > 0 ? inter / (small * small) : 0,
+              sizeRatio: big > 0 ? small / big : 1
+            };
+          }
           var kept = [];
           cands.forEach(function (d) {
-            var dup = kept.some(function (k) {
-              var ox = Math.max(0, Math.min(d[1] + d[2] / 2, k[1] + k[2] / 2) -
-                                   Math.max(d[1] - d[2] / 2, k[1] - k[2] / 2));
-              var oy = Math.max(0, Math.min(d[0] + d[2] / 2, k[0] + k[2] / 2) -
-                                   Math.max(d[0] - d[2] / 2, k[0] - k[2] / 2));
-              var inter = ox * oy;
-              var union = d[2] * d[2] + k[2] * k[2] - inter;
-              return union > 0 && inter / union > 0.35;
+            var dup = false;
+            kept = kept.filter(function (k) {
+              var s = overlapStats(d, k);
+              var nested = s.contained > 0.7 && s.sizeRatio < 0.75;
+              if (nested) {
+                // Whole-face (larger) box wins over the nested part box.
+                if (d[2] > k[2]) return false; // drop kept small, keep d
+                dup = true; return true;       // drop d, keep larger k
+              }
+              if (s.iou > 0.35) { dup = true; }
+              return true;
             });
             if (!dup) kept.push(d);
           });
@@ -2215,7 +2240,7 @@
         });
 
         /* ---------- version update check (delayed, tiny) ---------- */
-        var PAGE_VERSION = 9;
+        var PAGE_VERSION = 10;
         setTimeout(function () {
           fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
             .then(function (r) { return r.ok ? r.json() : null; })
