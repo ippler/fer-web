@@ -3,14 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="color-scheme" content="light" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="description" content="拍一张或上传照片，自动找出你的脸，猜出表情，亮出对应的 Emoji。" />
     <link rel="icon" href="assets/emoji-happy.png?v=5" />
     <title>Emoji 表情自动识别</title>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
     <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
-    <link rel="preload" href="https://cdn.jsdelivr.net/gh/ippler/fer-web@main/assets/weights.bin?v=8" as="fetch" crossorigin />
-    <link rel="preload" href="https://cdn.jsdelivr.net/gh/ippler/fer-web@main/assets/cascade.bin?v=8" as="fetch" crossorigin />
+    <link rel="preload" href="https://cdn.jsdelivr.net/gh/ippler/fer-web@main/assets/weights.bin?v=9" as="fetch" crossorigin />
+    <link rel="preload" href="https://cdn.jsdelivr.net/gh/ippler/fer-web@main/assets/cascade.bin?v=9" as="fetch" crossorigin />
     <style>
       :root{
         --red:#e10600; --red-dark:#b00500; --ink:#1c1c22; --ink2:#7a7a86;
@@ -330,8 +330,9 @@
       .save-btn:disabled{opacity:.45}
       .camera video.no-mirror{transform:none}
       .cam-tools{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
-      .cam-tool{border:0;background:rgba(120,120,128,.16);color:var(--text,#1c1c1e);
-        border-radius:999px;padding:10px 18px;font-size:14.5px;font-weight:700}
+      .cam-tool{border:.5px solid rgba(255,255,255,.28);background:rgba(255,255,255,.18);color:#fff;
+        border-radius:999px;padding:10px 18px;font-size:14.5px;font-weight:700;
+        -webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4)}
       .cam-tool:active{transform:scale(.96)}
       .save-overlay{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.72);
         display:none;align-items:center;justify-content:center;padding:20px}
@@ -341,6 +342,38 @@
       .save-sheet img{width:100%;border-radius:16px;display:block}
       .save-tip{font-size:14.5px;color:#636366;line-height:1.6;margin:12px 4px}
       .save-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+
+      /* ===== v9: 深色模式（iOS / 微信深色） ===== */
+      @media(prefers-color-scheme:dark){
+        :root{
+          --red:#ff3b30; --red-dark:#ff6961; --ink:#f5f5f7; --ink2:#98989f;
+          --bg:#000000; --card:#1c1c1e; --track:#2c2c2e; --dim:#48484a;
+          --shadow:0 1px 2px rgba(0,0,0,.5),0 8px 28px rgba(0,0,0,.45);
+          --hairline:rgba(84,84,88,.45);
+          --glass:rgba(44,44,46,.72); --glass-solid:rgba(44,44,46,.94);
+        }
+        body{background:var(--bg);color:var(--ink)}
+        .status{color:var(--ink2)}
+        .btn-ghost{background:rgba(120,120,128,.24);color:var(--ink)}
+        .btn-primary{background:#e10600;color:#fff}
+        .sample-btn{background:#2c2c2e;border-color:var(--hairline)}
+        .big-emoji-wrap{background:radial-gradient(circle at 50% 62%,#2c2c2e 0 58%,transparent 59%)}
+        .conf-pill{background:rgba(255,59,48,.16);color:#ff8a80}
+        .face-chip{background:#2c2c2e;color:var(--ink);border-color:var(--hairline)}
+        .face-chip.selected{background:rgba(255,59,48,.18);color:#ff8a80}
+        .history-clear{background:rgba(120,120,128,.24);color:var(--ink)}
+        .dist-chip{background:#2c2c2e;color:var(--ink)}
+        .fortune{background:linear-gradient(160deg,#2c2417,#2e1a17);border-color:rgba(255,105,97,.25)}
+        .fortune-title{color:#ffb340}
+        .about-body{background:#1c1c1e;border-color:var(--hairline);color:var(--ink2)}
+        .about-body a{color:#ff8a80}
+        .input-preview canvas{background:#2c2c2e;border-color:var(--hairline)}
+        .save-sheet{background:#1c1c1e;color:var(--ink)}
+        .save-tip{color:var(--ink2)}
+        footer{color:#636366}
+        .bar-row.top .name,.bar-row.top .pct{color:#ff8a80}
+        .mixed-line .mix-second{color:#ff8a80}
+      }
     </style>
   </head>
   <body>
@@ -611,14 +644,14 @@
           return pump();
         }
         function fetchAsset(name, key) {
-          return fetchWithTimeout(ASSET_CDN + name + '?v=8', 8000)
+          return fetchWithTimeout(ASSET_CDN + name + '?v=9', 8000)
             .then(function (r) {
               if (!r.ok) throw new Error(name + ' cdn ' + r.status);
               return readWithProgress(r, key);
             })
             .catch(function () {
               loadProgress[key] = 0; renderLoadProgress();
-              return fetch('assets/' + name + '?v=8').then(function (r) {
+              return fetch('assets/' + name + '?v=9').then(function (r) {
                 if (!r.ok) throw new Error(name + ' ' + r.status);
                 return readWithProgress(r, key);
               });
@@ -1793,8 +1826,89 @@
           document.getElementById('fillCool').classList.remove('selected');
         });
         var liveGen = 0;   // bumped on close so stale loops stop
-        var liveTracks = [];  // [{cx,cy,size,smooth:[7],shownTop,misses}]
-        var liveInterval = 260; // adaptive, ms between ticks
+        var liveTracks = [];  // [{cx,cy,size,box,disp,smooth:[7],shownTop,misses,el,tagEl,emojiEl}]
+        var liveInterval = 200; // adaptive, ms between detection ticks
+        var liveVW = 0, liveVH = 0;
+        var liveRaf = 0, liveRafLast = 0;
+
+        // Smooth box rendering: detection runs a few times a second,
+        // but boxes are drawn every animation frame, exponentially
+        // easing toward the latest detected position (frame-rate
+        // independent), so movement looks continuous instead of
+        // jumping tick to tick. DOM nodes persist per track.
+        function renderLiveBoxes(now) {
+          liveRaf = 0;
+          if (!stream || !camera.classList.contains('open')) return;
+          var dt = liveRafLast ? Math.min(100, now - liveRafLast) : 16;
+          liveRafLast = now;
+          var k = 1 - Math.exp(-dt / 85); // ~85ms time constant
+          var vw = liveVW, vh = liveVH;
+          if (vw && vh) {
+            liveTracks.forEach(function (t) {
+              if (!t.el || !t.box) return;
+              if (!t.disp) t.disp = { x: t.box.x, y: t.box.y, size: t.box.size };
+              // Snap on big jumps (new face / camera switch), ease else.
+              if (Math.abs(t.box.x - t.disp.x) > t.box.size ||
+                  Math.abs(t.box.y - t.disp.y) > t.box.size) {
+                t.disp = { x: t.box.x, y: t.box.y, size: t.box.size };
+              } else {
+                t.disp.x += (t.box.x - t.disp.x) * k;
+                t.disp.y += (t.box.y - t.disp.y) * k;
+                t.disp.size += (t.box.size - t.disp.size) * k;
+              }
+              var dx = mirrored ? (vw - t.disp.x - t.disp.size) : t.disp.x;
+              // translate % would refer to the box itself, so use px
+              // against the stage's rendered size.
+              var sw = cameraStage.clientWidth, sh = cameraStage.clientHeight;
+              t.el.style.transform = 'translate3d(' + (dx / vw * sw) + 'px,' +
+                (t.disp.y / vh * sh) + 'px,0)';
+              t.el.style.width = (t.disp.size / vw * sw) + 'px';
+              t.el.style.height = (t.disp.size / vh * sh) + 'px';
+            });
+          }
+          liveRaf = requestAnimationFrame(renderLiveBoxes);
+        }
+        function startLiveRender() {
+          if (!liveRaf) { liveRafLast = 0; liveRaf = requestAnimationFrame(renderLiveBoxes); }
+        }
+        function stopLiveRender() {
+          if (liveRaf) cancelAnimationFrame(liveRaf);
+          liveRaf = 0; liveRafLast = 0;
+        }
+        function ensureTrackEl(t) {
+          if (t.el) return;
+          var el = document.createElement('div');
+          el.className = 'live-box';
+          el.style.display = 'block';
+          el.style.left = '0'; el.style.top = '0';
+          el.style.willChange = 'transform,width,height';
+          var img = document.createElement('img');
+          img.className = 'live-emoji'; img.alt = '';
+          var tag = document.createElement('span');
+          tag.className = 'live-tag';
+          el.appendChild(img); el.appendChild(tag);
+          liveLayer.appendChild(el);
+          t.el = el; t.emojiEl = img; t.tagEl = tag; t._shownKey = '';
+        }
+        function syncTrackEl(t) {
+          ensureTrackEl(t);
+          var key = t.shownTop == null ? '' :
+            t.shownTop + ':' + Math.round(t.smooth[t.shownTop] * 100);
+          if (key === t._shownKey) return;
+          t._shownKey = key;
+          if (t.shownTop == null) {
+            t.emojiEl.style.display = 'none'; t.tagEl.style.display = 'none';
+          } else {
+            if (t.emojiEl.getAttribute('data-en') !== LABELS[t.shownTop].en) {
+              t.emojiEl.src = LABELS[t.shownTop].emoji;
+              t.emojiEl.setAttribute('data-en', LABELS[t.shownTop].en);
+            }
+            t.emojiEl.style.display = 'block';
+            t.tagEl.style.display = '';
+            t.tagEl.textContent = LABELS[t.shownTop].zh + ' ' +
+              Math.round(t.smooth[t.shownTop] * 100) + '%';
+          }
+        }
 
         function setLiveBadge(label, conf) {
           if (label) {
@@ -1823,8 +1937,9 @@
           var t0 = performance.now();
           function schedule() {
             var cost = performance.now() - t0;
-            // Aim to spend at most ~55% of the frame budget working.
-            var target = Math.max(200, Math.min(900, cost / 0.55));
+            // Aim to spend at most ~70% of the frame budget working;
+            // box motion itself is smoothed by rAF between ticks.
+            var target = Math.max(140, Math.min(700, cost / 0.7));
             liveInterval = liveInterval * 0.7 + target * 0.3;
             if (gen === liveGen && stream) {
               setTimeout(function () { liveLoop(gen); }, liveInterval);
@@ -1834,14 +1949,18 @@
           if (!cascadeClassify) { setLiveBadge(null, '人脸检测加载中…'); schedule(); return; }
           if (!modelReady) { setLiveBadge(null, '表情模型加载中…'); schedule(); return; }
           var vw = video.videoWidth, vh = video.videoHeight;
+          liveVW = vw; liveVH = vh;
           cameraStage.style.setProperty('--ar', vw / vh);
           var diag = null;
-          try { diag = detectFacesPico(video, vw, vh, 360); } catch (e) { diag = null; }
+          try { diag = detectFacesPico(video, vw, vh, 320); } catch (e) { diag = null; }
           if (diag) updateFillOffer(diag.brightness);
           if (!diag || !diag.faces.length) {
             liveTracks.forEach(function (t) { t.misses++; });
-            liveTracks = liveTracks.filter(function (t) { return t.misses < 3; });
-            if (!liveTracks.length) liveLayer.innerHTML = '';
+            liveTracks = liveTracks.filter(function (t) {
+              if (t.misses < 3) return true;
+              if (t.el) t.el.remove();
+              return false;
+            });
             setLiveBadge(null, diag && diag.brightness < 55
               ? '有点暗，点下面的补光试试…'
               : (diag && diag.weakEdge > 0 && diag.weakEdge >= diag.weakCount / 2
@@ -1900,28 +2019,18 @@
             }
             nextTracks.push(track);
           });
+          liveTracks.forEach(function (t) {
+            if (nextTracks.indexOf(t) < 0 && t.el) t.el.remove();
+          });
           liveTracks = nextTracks;
-          // Render boxes (preview mirrored, so mirror x too).
-          liveLayer.innerHTML = '';
+          // Boxes are positioned by the rAF renderer (lerped); here we
+          // only sync each track's emoji/tag content.
           var mainTrack = null;
           liveTracks.forEach(function (t) {
             if (!mainTrack || t.size > mainTrack.size) mainTrack = t;
-            var el = document.createElement('div');
-            el.className = 'live-box';
-            el.style.display = 'block';
-            el.style.left = ((mirrored ? (vw - t.box.x - t.box.size) : t.box.x) / vw * 100) + '%';
-            el.style.top = (t.box.y / vh * 100) + '%';
-            el.style.width = (t.box.size / vw * 100) + '%';
-            el.style.height = (t.box.size / vh * 100) + '%';
-            if (t.shownTop != null) {
-              el.innerHTML =
-                '<img class="live-emoji" src="' + LABELS[t.shownTop].emoji +
-                '" alt="" style="display:block" />' +
-                '<span class="live-tag">' + LABELS[t.shownTop].zh + ' ' +
-                Math.round(t.smooth[t.shownTop] * 100) + '%</span>';
-            }
-            liveLayer.appendChild(el);
+            syncTrackEl(t);
           });
+          startLiveRender();
           if (mainTrack && mainTrack.shownTop != null) {
             setLiveBadge(LABELS[mainTrack.shownTop],
               Math.round(mainTrack.smooth[mainTrack.shownTop] * 100) + '%' +
@@ -1931,12 +2040,13 @@
         }
 
         function closeCamera() {
+          stopLiveRender();
           fillLight.classList.remove('open');
           fillBtn.classList.remove('show');
           darkStreak = 0;
           liveGen++;
           liveTracks = [];
-          liveInterval = 260;
+          liveInterval = 200;
           liveLayer.innerHTML = '';
           camera.classList.remove('open');
           if (stream) {
@@ -2105,7 +2215,7 @@
         });
 
         /* ---------- version update check (delayed, tiny) ---------- */
-        var PAGE_VERSION = 8;
+        var PAGE_VERSION = 9;
         setTimeout(function () {
           fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
             .then(function (r) { return r.ok ? r.json() : null; })
