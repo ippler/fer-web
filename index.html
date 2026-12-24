@@ -3,421 +3,244 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="color-scheme" content="light dark" />
-    <link rel="icon" href="data:," />
-    <title>FER 表情识别</title>
-    <link rel="preload" href="assets/weights.bin?v=2" as="fetch" crossorigin />
-    <link rel="preload" href="assets/cascade.bin?v=2" as="fetch" crossorigin />
-    <link rel="preload" href="assets/sample-kelly.jpg?v=2" as="image" />
+    <meta name="color-scheme" content="light" />
+    <meta name="description" content="拍一张或上传照片，自动找出你的脸，猜出表情，亮出对应的 Emoji。" />
+    <link rel="icon" href="assets/emoji-happy.png?v=3" />
+    <title>Emoji 表情自动识别</title>
+    <link rel="preload" href="assets/weights.bin?v=3" as="fetch" crossorigin />
+    <link rel="preload" href="assets/cascade.bin?v=3" as="fetch" crossorigin />
+    <link rel="preload" href="assets/sample-kelly.jpg?v=3" as="image" />
     <style>
-      :root {
-        color-scheme: light dark;
-        --red: #d40000;
-        --red-bright: #e10600;
-        --bg: #f2f2f4;
-        --panel: #ffffff;
-        --panel-2: #ececef;
-        --ink: #17181c;
-        --ink-2: #5b5e66;
-        --line: #dcdce1;
-        --bar-track: #e6e6ea;
-        --bar-dim: #a7abb5;
-        --stage-bg: #23242a;
-        --shadow: 0 10px 30px rgba(20, 20, 30, 0.10);
+      :root{
+        --red:#e10600; --red-dark:#b00500; --ink:#1c1c22; --ink2:#7a7a86;
+        --bg:#fff7f2; --card:#ffffff; --track:#f3e9e4; --dim:#d8c9c2;
+        --radius:28px; --shadow:0 18px 44px rgba(120,40,20,.10),0 2px 8px rgba(120,40,20,.05);
       }
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --bg: #0e0f12;
-          --panel: #191b20;
-          --panel-2: #22242b;
-          --ink: #f4f4f6;
-          --ink-2: #a3a7b1;
-          --line: #2c2f38;
-          --bar-track: #2a2d36;
-          --bar-dim: #6d7280;
-          --stage-bg: #050506;
-          --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
-        }
-      }
-      * { box-sizing: border-box; }
-      html { -webkit-text-size-adjust: 100%; }
-      body {
-        margin: 0;
-        background: var(--bg);
-        color: var(--ink);
-        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC",
-          "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
-        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
-      }
-      button { font: inherit; cursor: pointer; min-height: 44px; }
-      .wrap { max-width: 1080px; margin: 0 auto; padding: 14px 14px 28px; }
+      *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+      html{-webkit-text-size-adjust:100%}
+      body{margin:0;color:var(--ink);background:
+        radial-gradient(560px 320px at 85% -60px,rgba(225,6,0,.10),transparent 65%),
+        radial-gradient(520px 300px at -10% 240px,rgba(255,176,66,.14),transparent 65%),
+        var(--bg);
+        font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif;
+        padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+      button{font:inherit;cursor:pointer}
+      .wrap{max-width:1060px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top,0px)) 16px 34px}
 
-      /* ---------- top telemetry strip ---------- */
-      .checker {
-        height: 10px; border-radius: 3px; margin-bottom: 14px;
-        background:
-          repeating-conic-gradient(var(--ink) 0% 25%, var(--panel) 0% 50%)
-          0 0 / 20px 20px;
-        opacity: 0.9;
-      }
-      .strip {
-        display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
-        margin-bottom: 14px;
-      }
-      .chip {
-        display: inline-flex; align-items: center; gap: 6px;
-        padding: 7px 12px; border-radius: 999px;
-        background: var(--panel); border: 1px solid var(--line);
-        font-size: 13px; color: var(--ink-2); line-height: 1.25;
-      }
-      .chip b { color: var(--ink); font-variant-numeric: tabular-nums; }
-      .chip .dot {
-        width: 8px; height: 8px; border-radius: 50%;
-        background: var(--bar-dim); flex: none;
-      }
-      .chip .dot.on { background: #1db954; }
-      .chip .dot.err { background: var(--red-bright); }
+      /* header */
+      header{text-align:center;padding:10px 0 20px}
+      .logo{display:inline-flex;gap:6px;margin-bottom:12px}
+      .logo img{width:44px;height:44px;filter:drop-shadow(0 5px 10px rgba(0,0,0,.16));
+        animation:bob 2.6s ease-in-out infinite}
+      .logo img:nth-child(2){animation-delay:.25s;width:54px;height:54px}
+      .logo img:nth-child(3){animation-delay:.5s}
+      @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+      h1{margin:0;font-size:clamp(28px,7vw,40px);font-weight:850;letter-spacing:.01em}
+      h1 .accent{color:var(--red)}
+      .tagline{margin:9px auto 0;color:var(--ink2);font-size:15px;line-height:1.65;max-width:430px}
+      .status{display:inline-flex;align-items:center;gap:7px;margin-top:14px;
+        background:rgba(255,255,255,.75);border:1px solid #f0e2da;border-radius:999px;
+        padding:6px 14px;font-size:12.5px;color:var(--ink2)}
+      .status .dot{width:7px;height:7px;border-radius:50%;background:var(--dim)}
+      .status .dot.on{background:#22b573}.status .dot.err{background:var(--red)}
 
-      /* ---------- layout ---------- */
-      .grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
-      .grid > * { min-width: 0; }
-      @media (min-width: 860px) {
-        .grid { grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); align-items: start; }
-      }
-      .card {
-        background: var(--panel); border: 1px solid var(--line);
-        border-radius: 18px; box-shadow: var(--shadow);
-      }
+      .grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+      .grid>*{min-width:0}
+      @media(min-width:860px){.grid{grid-template-columns:minmax(0,1.2fr) minmax(330px,1fr);align-items:start}}
+      .card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow)}
 
-      /* ---------- stage ---------- */
-      .stage-card { overflow: hidden; }
-      .stage {
-        position: relative; background: var(--stage-bg);
-        display: flex; align-items: center; justify-content: center;
-        touch-action: none; user-select: none; -webkit-user-select: none;
-      }
-      .stage img.photo {
-        display: block; width: 100%; height: auto; max-height: 72vh;
-        object-fit: contain; pointer-events: none;
-      }
-      .stage .empty {
-        padding: 56px 24px; text-align: center; color: #c9ccd4;
-      }
-      .stage .empty svg { width: 84px; height: 84px; margin-bottom: 14px; }
-      .stage .empty p { margin: 0; font-size: 15px; line-height: 1.6; }
-      .stage.dragging { outline: 3px dashed var(--red-bright); outline-offset: -10px; }
-      .face-box {
-        position: absolute; border: 3px solid var(--red-bright); border-radius: 10px;
-        box-shadow: 0 0 0 1px rgba(255,255,255,.55), 0 0 18px rgba(225,6,0,.45);
-        cursor: move; touch-action: none; display: none;
-      }
-      .face-box .tag {
-        position: absolute; left: -3px; top: -30px;
-        background: var(--red-bright); color: #fff; font-size: 12px; font-weight: 700;
-        padding: 3px 9px; border-radius: 6px 6px 6px 0; white-space: nowrap;
-        pointer-events: none; letter-spacing: .04em;
-      }
-      .face-box .box-emoji {
-        position: absolute; right: 6px; top: 6px;
-        width: clamp(40px, 18%, 64px); aspect-ratio: 1; height: auto;
-        border-radius: 50%; background: rgba(255,255,255,.92);
-        box-shadow: 0 3px 12px rgba(0,0,0,.35);
-        pointer-events: none; display: none;
-      }
-      .face-box .handle {
-        position: absolute; right: -19px; bottom: -19px;
-        width: 38px; height: 38px; border-radius: 50%;
-        background: var(--red-bright); border: 3px solid #fff;
-        box-shadow: 0 2px 10px rgba(0,0,0,.4);
-        cursor: nwse-resize; touch-action: none;
-        display: flex; align-items: center; justify-content: center;
-        color: #fff; font-size: 15px; line-height: 1;
-      }
-      .stage-bar {
-        display: flex; flex-wrap: wrap; gap: 10px; padding: 14px;
-        align-items: center;
-      }
-      .btn {
-        border: 0; border-radius: 12px; padding: 0 18px;
-        font-size: 15px; font-weight: 700; letter-spacing: .02em;
-        display: inline-flex; align-items: center; gap: 8px;
-      }
-      .btn-primary { background: var(--red); color: #fff; }
-      .btn-primary:active { background: #a80000; }
-      .btn-ghost {
-        background: var(--panel-2); color: var(--ink);
-        border: 1px solid var(--line);
-      }
-      .btn:disabled { opacity: .45; cursor: default; }
-      .samples { display: inline-flex; gap: 8px; align-items: center; margin-left: auto; }
-      .samples span { font-size: 13px; color: var(--ink-2); }
-      .sample-btn {
-        padding: 4px; border-radius: 12px; background: var(--panel-2);
-        border: 1px solid var(--line); min-height: 44px; line-height: 0;
-      }
-      .sample-btn img {
-        width: 40px; height: 40px; object-fit: cover; border-radius: 8px; display: block;
-      }
-      .hint {
-        padding: 0 14px 14px; font-size: 13px; color: var(--ink-2); line-height: 1.55;
-      }
+      /* stage */
+      .stage-card{overflow:hidden}
+      .stage{position:relative;background:linear-gradient(160deg,#2b2b33,#17171d);
+        display:flex;align-items:center;justify-content:center;
+        touch-action:none;user-select:none;-webkit-user-select:none;min-height:300px}
+      .stage img.photo{display:block;width:100%;height:auto;max-height:68vh;object-fit:contain;pointer-events:none}
+      .empty{padding:52px 28px;text-align:center;color:#d9d9e2}
+      .empty .faces{font-size:52px;letter-spacing:8px;margin-bottom:14px}
+      .empty p{margin:0;font-size:15px;line-height:1.7}
+      .stage.dragging{outline:3px dashed var(--red);outline-offset:-12px}
+      .face-box{position:absolute;border:3px solid var(--red);border-radius:16px;display:none;cursor:move;touch-action:none;
+        box-shadow:0 0 0 2px rgba(255,255,255,.65),0 8px 26px rgba(225,6,0,.4)}
+      .face-box .tag{position:absolute;left:-3px;top:-32px;background:var(--red);color:#fff;
+        font-size:12px;font-weight:700;padding:4px 11px;border-radius:999px;white-space:nowrap;pointer-events:none}
+      .face-box .box-emoji{position:absolute;right:6px;top:6px;width:clamp(42px,18%,66px);aspect-ratio:1;
+        border-radius:50%;background:rgba(255,255,255,.94);box-shadow:0 4px 14px rgba(0,0,0,.35);
+        pointer-events:none;display:none}
+      .face-box .handle{position:absolute;right:-19px;bottom:-19px;width:38px;height:38px;border-radius:50%;
+        background:var(--red);border:3px solid #fff;box-shadow:0 3px 12px rgba(0,0,0,.4);
+        cursor:nwse-resize;touch-action:none;display:flex;align-items:center;justify-content:center;
+        color:#fff;font-size:15px}
+      .actions{padding:18px 18px 6px;display:grid;grid-template-columns:1fr;gap:11px}
+      .btn-hero{min-height:68px;font-size:19px;flex-direction:column;gap:2px;padding:12px 16px}
+      .btn-hero small{font-size:12.5px;font-weight:600;opacity:.88}
+      .btn-second{min-height:52px;font-size:15.5px}
+      .btn{border:0;border-radius:999px;min-height:56px;padding:0 16px;font-size:16.5px;font-weight:800;
+        display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:transform .12s,background .15s}
+      .btn:active{transform:scale(.97)}
+      .btn-primary{background:linear-gradient(180deg,#f01a12,var(--red-dark));color:#fff;
+        box-shadow:0 10px 24px rgba(225,6,0,.32)}
+      .btn-ghost{background:#fff1ec;color:var(--red-dark)}
+      .btn:disabled{opacity:.45}
+      .samples{display:flex;align-items:center;justify-content:center;gap:10px;padding:14px 18px 4px;
+        color:var(--ink2);font-size:13.5px}
+      .sample-btn{padding:3px;border:2px solid #f0e2da;border-radius:16px;background:#fff;line-height:0;min-height:52px}
+      .sample-btn:active{border-color:var(--red)}
+      .sample-btn img{width:44px;height:44px;object-fit:cover;border-radius:12px;display:block}
+      .hint{margin:0;padding:10px 22px 18px;text-align:center;font-size:13.5px;color:var(--ink2);line-height:1.6}
+      .privacy{text-align:center;color:var(--ink2);font-size:12.5px;margin:14px 0 0}
 
-      /* ---------- result ---------- */
-      .result-card { padding: 20px; }
-      .result-head {
-        display: flex; align-items: flex-end; justify-content: space-between; gap: 14px;
-        border-bottom: 1px solid var(--line); padding-bottom: 16px; margin-bottom: 16px;
-      }
-      .result-main { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1 1 auto; }
-      .big-emoji-wrap {
-        flex: none; width: clamp(64px, 18vw, 88px); aspect-ratio: 1;
-        display: flex; align-items: center; justify-content: center;
-      }
-      .big-emoji {
-        width: 100%; height: 100%; object-fit: contain; display: block;
-        filter: drop-shadow(0 6px 14px rgba(0,0,0,.22));
-      }
-      .big-emoji.waiting { opacity: .35; filter: grayscale(.7); }
-      .big-emoji.pop { animation: emoji-pop .45s cubic-bezier(.2,1.6,.4,1); }
-      @keyframes emoji-pop {
-        0% { transform: scale(.55) rotate(-8deg); }
-        60% { transform: scale(1.14) rotate(3deg); }
-        100% { transform: scale(1) rotate(0); }
-      }
-      .result-label { font-size: 12px; color: var(--ink-2); letter-spacing: .1em; margin-bottom: 4px; white-space: nowrap; }
-      .big-emotion {
-        font-size: clamp(40px, 11vw, 60px); font-weight: 800; line-height: 1.05;
-        color: var(--red-bright); letter-spacing: .02em; white-space: nowrap;
-      }
-      .big-en {
-        font-size: 14px; font-weight: 700; letter-spacing: .22em; white-space: nowrap;
-        text-transform: uppercase; color: var(--ink-2); margin-top: 2px;
-      }
-      .big-conf { text-align: right; flex: none; }
-      .big-conf .num {
-        font-size: clamp(28px, 8vw, 40px); font-weight: 800; line-height: 1;
-        font-variant-numeric: tabular-nums;
-      }
-      .big-conf .cap { font-size: 12px; color: var(--ink-2); margin-top: 5px; letter-spacing: .1em; }
-      @media (max-width: 560px) {
-        .result-card { padding: 16px; }
-        .result-head { gap: 10px; }
-        .result-main { gap: 10px; }
-        .big-emoji-wrap { width: 60px; }
-        .result-label { font-size: 11px; letter-spacing: .06em; }
-        .big-emotion { font-size: 38px; }
-        .big-en { font-size: 12.5px; letter-spacing: .18em; }
-        .big-conf .num { font-size: 27px; }
-      }
-      .verdict { font-size: 14px; color: var(--ink-2); line-height: 1.6; margin: 0 0 18px; }
-      .verdict b { color: var(--ink); }
+      /* result */
+      .result-card{padding:26px 22px 22px;text-align:center}
+      .big-emoji-wrap{width:clamp(118px,34vw,150px);aspect-ratio:1;margin:2px auto 6px;
+        display:flex;align-items:center;justify-content:center;
+        background:radial-gradient(circle at 50% 62%,#ffe9df 0 58%,transparent 59%);border-radius:50%}
+      .big-emoji{width:88%;height:88%;object-fit:contain;filter:drop-shadow(0 12px 20px rgba(0,0,0,.2))}
+      .big-emoji.waiting{opacity:.4;filter:grayscale(.6)}
+      .big-emoji.pop{animation:pop .5s cubic-bezier(.2,1.6,.4,1)}
+      @keyframes pop{0%{transform:scale(.5) rotate(-9deg)}60%{transform:scale(1.16) rotate(3deg)}100%{transform:scale(1)}}
+      .result-label{color:var(--ink2);font-size:13px;margin-top:8px}
+      .big-emotion{font-size:clamp(42px,12vw,58px);font-weight:850;line-height:1.12;color:var(--ink)}
+      .big-en{display:none}
+      .conf-pill{display:inline-block;margin-top:10px;background:#fff1ec;color:var(--red-dark);
+        border-radius:999px;padding:6px 16px;font-size:14px;font-weight:700}
+      .conf-pill .num{font-variant-numeric:tabular-nums}
+      .verdict{margin:14px auto 4px;color:var(--ink2);font-size:14.5px;line-height:1.65;max-width:360px}
+      .verdict b{color:var(--ink)}
+      .bars{display:grid;gap:12px;margin-top:20px;text-align:left}
+      .bar-row{display:grid;grid-template-columns:78px minmax(0,1fr) 48px;gap:10px;align-items:center;font-size:14px}
+      .bar-row .name{font-weight:650;display:flex;align-items:center;gap:7px}
+      .bar-row .name img{width:25px;height:25px;flex:none}
+      .bar-row .name small{display:none}
+      .bar-track{height:13px;border-radius:999px;background:var(--track);overflow:hidden}
+      .bar-fill{height:100%;width:0%;border-radius:999px;background:var(--dim);
+        transition:width .7s cubic-bezier(.22,.9,.28,1)}
+      .bar-row.top .bar-fill{background:linear-gradient(90deg,#ff7a59,var(--red))}
+      .bar-row.top .name{color:var(--red-dark)}
+      .bar-row .pct{text-align:right;font-weight:650;font-variant-numeric:tabular-nums;color:var(--ink2)}
+      .bar-row.top .pct{color:var(--red-dark)}
 
-      .bars { display: grid; gap: 11px; }
-      .bar-row {
-        display: grid; grid-template-columns: 82px minmax(0, 1fr) 54px; gap: 10px;
-        align-items: center; font-size: 14px;
-      }
-      .bar-row .name { font-weight: 600; display: flex; align-items: center; gap: 7px; }
-      .bar-row .name img { width: 24px; height: 24px; flex: none; }
-      .bar-row .name .name-text { min-width: 0; }
-      .bar-row .name small {
-        display: block; font-size: 9px; font-weight: 500; letter-spacing: .03em;
-        text-transform: uppercase; color: var(--ink-2); white-space: nowrap;
-      }
-      .bar-track {
-        height: 14px; border-radius: 7px; background: var(--bar-track); overflow: hidden;
-      }
-      .bar-fill {
-        height: 100%; width: 0%; border-radius: 7px; background: var(--bar-dim);
-        transition: width .65s cubic-bezier(.22,.9,.28,1);
-      }
-      .bar-row.top .bar-fill { background: linear-gradient(90deg, #a80000, var(--red-bright)); }
-      .bar-row.top .name { color: var(--red-bright); }
-      .bar-row .pct {
-        text-align: right; font-variant-numeric: tabular-nums; font-weight: 600;
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .bar-fill { transition: none; }
-        .big-emoji.pop { animation: none; }
-      }
+      /* about */
+      details.about{margin-top:18px;text-align:center;color:var(--ink2);font-size:13px}
+      details.about summary{cursor:pointer;padding:10px;list-style:none}
+      details.about summary::-webkit-details-marker{display:none}
+      .about-body{max-width:560px;margin:4px auto 0;background:rgba(255,255,255,.7);
+        border:1px solid #f0e2da;border-radius:20px;padding:16px 20px;text-align:left;line-height:1.75}
+      .about-body p{margin:0 0 10px}.about-body p:last-child{margin:0}
+      .about-body a{color:var(--red-dark);font-weight:650}
+      .input-preview{display:flex;gap:14px;align-items:center;margin-top:14px}
+      .input-preview canvas{width:64px;height:64px;border-radius:12px;image-rendering:pixelated;
+        background:#eee;border:1px solid #f0e2da;flex:none}
+      .input-preview p{font-size:12.5px}
+      footer{text-align:center;color:#b9a89f;font-size:12px;margin-top:22px}
 
-      .input-preview {
-        display: flex; gap: 14px; align-items: center;
-        margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line);
-      }
-      .input-preview canvas {
-        width: 72px; height: 72px; border-radius: 10px; flex: none;
-        image-rendering: pixelated; background: var(--panel-2);
-        border: 1px solid var(--line);
-      }
-      .input-preview p { margin: 0; font-size: 13px; color: var(--ink-2); line-height: 1.6; }
-      .input-preview b { color: var(--ink); }
-
-      /* ---------- model card ---------- */
-      .model-card { padding: 18px 20px; margin-top: 14px; }
-      .model-card h2 { font-size: 16px; margin: 0 0 4px; }
-      .model-card .sub { font-size: 13px; color: var(--ink-2); margin: 0 0 14px; line-height: 1.55; }
-      .acc-row {
-        display: grid; grid-template-columns: 108px 1fr 56px; gap: 10px;
-        align-items: center; font-size: 14px; margin-bottom: 10px;
-      }
-      .acc-row .pct { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
-      .acc-track { height: 12px; border-radius: 6px; background: var(--bar-track); overflow: hidden; }
-      .acc-fill { height: 100%; border-radius: 6px; }
-      .acc-fill.new { background: linear-gradient(90deg, #a80000, var(--red-bright)); }
-      .acc-fill.old { background: var(--bar-dim); }
-      .model-card .foot { font-size: 12.5px; color: var(--ink-2); line-height: 1.65; margin: 12px 0 0; }
-      .model-card a { color: var(--red-bright); font-weight: 600; }
-
-      /* ---------- camera ---------- */
-      .camera {
-        position: fixed; inset: 0; z-index: 40; background: rgba(5,5,8,.94);
-        display: none; flex-direction: column; align-items: center; justify-content: center;
-        gap: 18px; padding: 20px;
-        padding-bottom: max(20px, env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
-      }
-      .camera.open { display: flex; }
-      .camera-stage {
-        position: relative; width: min(100%, 560px, calc(68vh * var(--ar, 1.333))); line-height: 0;
-      }
-      .camera video {
-        width: 100%; max-height: 68vh; border-radius: 16px;
-        background: #000; transform: scaleX(-1); display: block;
-      }
-      .live-box {
-        position: absolute; border: 3px solid var(--red-bright); border-radius: 10px;
-        box-shadow: 0 0 0 1px rgba(255,255,255,.55), 0 0 18px rgba(225,6,0,.45);
-        pointer-events: none; display: none;
-      }
-      .live-badge {
-        position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
-        display: flex; align-items: center; gap: 10px; line-height: 1.2;
-        background: rgba(10,10,14,.78); color: #fff; border-radius: 999px;
-        padding: 6px 16px 6px 8px; font-size: 15px; font-weight: 700;
-        white-space: nowrap; pointer-events: none;
-      }
-      .live-badge img { width: 40px; height: 40px; display: none; }
-      .live-badge .live-conf { font-variant-numeric: tabular-nums; color: #ffb3ab; }
-      .camera .row { display: flex; gap: 12px; }
-      .camera p { color: #c9ccd4; font-size: 14px; margin: 0; text-align: center; line-height: 1.6; }
-      .sr-only {
-        position: absolute; width: 1px; height: 1px; overflow: hidden;
-        clip: rect(0 0 0 0); white-space: nowrap;
-      }
+      /* camera */
+      .camera{position:fixed;inset:0;z-index:40;background:rgba(12,10,12,.96);display:none;
+        flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:20px;
+        padding-bottom:max(20px,env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+      .camera.open{display:flex}
+      .camera-stage{position:relative;width:min(100%,560px,calc(68vh*var(--ar,1.333)));line-height:0}
+      .camera video{width:100%;max-height:68vh;border-radius:24px;background:#000;transform:scaleX(-1);display:block}
+      .live-box{position:absolute;border:3px solid var(--red);border-radius:16px;display:none;pointer-events:none;
+        box-shadow:0 0 0 2px rgba(255,255,255,.65),0 8px 26px rgba(225,6,0,.4)}
+      .live-badge{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);
+        display:flex;align-items:center;gap:10px;line-height:1.2;background:rgba(20,16,18,.8);
+        color:#fff;border-radius:999px;padding:7px 18px 7px 9px;font-size:16px;font-weight:750;
+        white-space:nowrap;pointer-events:none;backdrop-filter:blur(6px)}
+      .live-badge img{width:42px;height:42px;display:none}
+      .live-badge .live-conf{color:#ffb3ab;font-variant-numeric:tabular-nums}
+      .camera .row{display:flex;gap:12px;width:min(100%,560px)}
+      .camera .row .btn{flex:1}
+      .camera .btn-ghost{background:rgba(255,255,255,.14);color:#fff}
+      .camera p{color:#d9d9e2;font-size:14.5px;margin:0;text-align:center;line-height:1.65;max-width:480px}
+      .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+      @media(prefers-reduced-motion:reduce){
+        .logo img,.big-emoji.pop{animation:none}.bar-fill{transition:none}}
     </style>
   </head>
   <body>
     <main class="wrap">
-      <div class="checker" aria-hidden="true"></div>
-
-      <div class="strip">
-        <span class="chip"><span class="dot" id="modelDot"></span><span id="modelStatus">模型加载中…</span></span>
-        <span class="chip"><span class="dot" id="detectDot"></span><span id="detectStatus">人脸检测加载中…</span></span>
-        <span class="chip">新模型准确率 <b>65.7%</b></span>
-        <span class="chip">原 2019 模型 <b>53.3%</b></span>
-        <span class="chip">照片只在你的浏览器里识别，不上传</span>
-      </div>
+      <header>
+        <div class="logo" aria-hidden="true">
+          <img src="assets/emoji-surprised.png?v=3" alt="" />
+          <img src="assets/emoji-happy.png?v=3" alt="" />
+          <img src="assets/emoji-neutral.png?v=3" alt="" />
+        </div>
+        <h1>Emoji <span class="accent">表情自动识别</span></h1>
+        <p class="tagline">打开摄像头做个表情，它会实时猜出你的表情，亮出对应的 Emoji；也可以上传一张照片识别。</p>
+        <span class="status"><span class="dot" id="modelDot"></span><span id="modelStatus">准备中…</span>
+          <span aria-hidden="true">·</span><span class="dot" id="detectDot"></span><span id="detectStatus">自动找脸准备中…</span></span>
+      </header>
 
       <div class="grid">
         <section class="card stage-card" aria-label="照片">
           <div class="stage" id="stage">
             <div class="empty" id="emptyState">
-              <svg viewBox="0 0 100 100" fill="none" stroke="#e10600" stroke-width="5" stroke-linecap="round" aria-hidden="true">
-                <path d="M8 30 V14 a6 6 0 0 1 6-6 h16" />
-                <path d="M70 8 h16 a6 6 0 0 1 6 6 v16" />
-                <path d="M92 70 v16 a6 6 0 0 1-6 6 H70" />
-                <path d="M30 92 H14 a6 6 0 0 1-6-6 V70" />
-                <circle cx="50" cy="42" r="13" stroke="#c9ccd4" />
-                <path d="M28 82 c4-13 12-19 22-19 s18 6 22 19" stroke="#c9ccd4" />
-              </svg>
-              <p>上传一张人脸照片，自动框脸、识别表情、亮出对应 emoji<br />也可以把图片拖进来、直接粘贴，或开摄像头实时监测</p>
+              <div class="faces" aria-hidden="true">😄😮😐</div>
+              <p>你的照片会显示在这里<br />表情和 Emoji 一起出结果</p>
             </div>
             <img class="photo" id="photo" alt="待识别的照片" hidden />
             <div class="face-box" id="faceBox">
-              <span class="tag" id="faceTag">人脸框 · 可拖动</span>
+              <span class="tag" id="faceTag">把框对准脸</span>
               <img class="box-emoji" id="boxEmoji" alt="" />
               <span class="handle" id="faceHandle" aria-hidden="true">⤡</span>
             </div>
           </div>
-          <div class="stage-bar">
-            <button class="btn btn-primary" id="uploadBtn" type="button">上传照片</button>
-            <button class="btn btn-ghost" id="cameraBtn" type="button">实时监测 · 拍照</button>
-            <div class="samples">
-              <span>示例图</span>
-              <button class="sample-btn" id="sampleSurprised" type="button" aria-label="示例图：惊讶">
-                <img src="assets/sample-kelly.jpg?v=2" alt="" />
-              </button>
-              <button class="sample-btn" id="sampleNeutral" type="button" aria-label="示例图：平静">
-                <img src="assets/sample-a.jpg?v=2" alt="" />
-              </button>
-            </div>
+          <div class="actions">
+            <button class="btn btn-primary btn-hero" id="cameraBtn" type="button"><span>📷 实时检测</span><small>打开摄像头，表情实时变 Emoji · 推荐</small></button>
+            <button class="btn btn-ghost btn-second" id="uploadBtn" type="button">🖼️ 上传照片识别</button>
           </div>
-          <p class="hint" id="hint">正在准备模型和人脸检测，稍等片刻。</p>
+          <div class="samples">
+            <span>没照片？先试试示例</span>
+            <button class="sample-btn" id="sampleSurprised" type="button" aria-label="示例：惊讶的表情">
+              <img src="assets/sample-kelly.jpg?v=3" alt="" /></button>
+            <button class="sample-btn" id="sampleNeutral" type="button" aria-label="示例：平静的表情">
+              <img src="assets/sample-a.jpg?v=3" alt="" /></button>
+          </div>
+          <p class="hint" id="hint">正在准备，稍等一下下。</p>
           <input class="sr-only" type="file" id="fileInput" accept="image/*" />
         </section>
 
-        <div>
-          <section class="card result-card" aria-label="识别结果" aria-live="polite">
-            <div class="result-head">
-              <div class="result-main">
-                <div class="big-emoji-wrap">
-                  <img class="big-emoji waiting" id="bigEmoji" src="assets/emoji-neutral.png?v=2" alt="等待识别" />
-                </div>
-                <div>
-                  <div class="result-label">遥测结论 · EXPRESSION</div>
-                  <div class="big-emotion" id="bigEmotion">—</div>
-                  <div class="big-en" id="bigEn">waiting</div>
-                </div>
-              </div>
-              <div class="big-conf">
-                <div class="num" id="bigConf">--%</div>
-                <div class="cap">置信度</div>
-              </div>
-            </div>
-            <p class="verdict" id="verdict">选一张照片，或者点示例图——自动框脸后，表情和对应 emoji 一起出。</p>
-            <div class="bars" id="bars"></div>
-            <div class="input-preview">
-              <canvas id="facePreview" width="48" height="48" aria-label="模型实际看到的 48×48 灰度人脸"></canvas>
-              <p><b>模型看到的脸</b>：人脸框外扩 18% 边距后裁成 48×48 灰度图，再用 7 个视图（原图＋翻转＋微裁剪）平均概率，压掉单次推理的虚高自信。</p>
-            </div>
-          </section>
-
-          <section class="card model-card" aria-label="模型信息">
-            <h2>这台「引擎」升级了什么</h2>
-            <p class="sub">同一条赛道（fer2013 PrivateTest，3,589 张）实测对比：</p>
-            <div class="acc-row">
-              <span>重训新模型</span>
-              <div class="acc-track"><div class="acc-fill new" style="width:65.7%"></div></div>
-              <span class="pct">65.7%</span>
-            </div>
-            <div class="acc-row">
-              <span>原 2019 模型</span>
-              <div class="acc-track"><div class="acc-fill old" style="width:53.3%"></div></div>
-              <span class="pct">53.3%</span>
-            </div>
-            <p class="foot">
-              新模型在 fer2013 训练集上重训，翻转 TTA 后准确率达 66.6%。
-              推理全部在你的浏览器本地完成（模型量化后仅 0.16 MB），照片不会离开这台设备。
-              自动找脸用的是 pico.js 检测器（纯 JS，iPhone Safari 也能跑），同样在本地运行；
-              结果区的 emoji 图来自原项目的 data/emojis。
-              原项目：<a href="https://github.com/ippler/FER" target="_blank" rel="noopener">github.com/ippler/FER</a>
-            </p>
-          </section>
-        </div>
+        <section class="card result-card" aria-label="识别结果" aria-live="polite">
+          <div class="big-emoji-wrap">
+            <img class="big-emoji waiting" id="bigEmoji" src="assets/emoji-neutral.png?v=3" alt="等待识别" />
+          </div>
+          <div class="result-label">你的表情是</div>
+          <div class="big-emotion" id="bigEmotion">—</div>
+          <div class="big-en" id="bigEn">waiting</div>
+          <span class="conf-pill">把握 <span class="num" id="bigConf">--%</span></span>
+          <p class="verdict" id="verdict">点「实时检测」对着镜头做个表情，或者上传照片、点示例图试试。</p>
+          <div class="bars" id="bars"></div>
+        </section>
       </div>
+
+      <p class="privacy">🔒 照片只在你的手机里识别，不会上传到任何地方。</p>
+
+      <details class="about">
+        <summary>关于这个小工具 ›</summary>
+        <div class="about-body">
+          <p>它能认出 7 种表情：生气、厌恶、害怕、开心、难过、惊讶、平静。识别在浏览器本地完成，照片不离开你的设备。</p>
+          <p>背后的模型在 fer2013 表情数据集上训练，测试准确率约 65.7%（2019 年的原版模型约 53.3%）。表情本来就不好猜，认错了别介意，再做一个夸张点的试试。</p>
+          <div class="input-preview">
+            <canvas id="facePreview" width="48" height="48" aria-label="模型实际看到的灰度人脸"></canvas>
+            <p>左边是它「眼里」的你：一张小小的灰度脸。它就是靠这张小图猜表情的。</p>
+          </div>
+          <p style="margin-top:14px">原项目：<a href="https://github.com/ippler/FER" target="_blank" rel="noopener">github.com/ippler/FER</a>，结果里的 Emoji 图也来自原项目。</p>
+        </div>
+      </details>
+      <footer>Emoji 表情自动识别 · 好玩为主，图个乐</footer>
     </main>
 
-    <div class="camera" id="camera" role="dialog" aria-label="摄像头拍照">
+    <div class="camera" id="camera" role="dialog" aria-label="拍照识别">
       <div class="camera-stage" id="cameraStage">
         <video id="cameraVideo" autoplay playsinline muted></video>
         <div class="live-box" id="liveBox"></div>
         <div class="live-badge" id="liveBadge">
           <img id="liveEmoji" alt="" />
-          <span id="liveText">寻找人脸中…</span>
+          <span id="liveText">把脸放进画面…</span>
           <span class="live-conf" id="liveConf"></span>
         </div>
       </div>
-      <p id="cameraHint">实时监测中：把脸放进画面，红框会自动跟上，emoji 随表情变。满意了点「拍一张」定格出完整概率。</p>
+      <p id="cameraHint">对着镜头做个表情吧，Emoji 会跟着你变。</p>
       <div class="row">
         <button class="btn btn-primary" id="captureBtn" type="button">拍一张</button>
         <button class="btn btn-ghost" id="cameraClose" type="button">关闭</button>
@@ -430,13 +253,13 @@
 
         // emoji 图来自原项目 data/emojis（120x120 PNG），char 是图片加载失败时的文字兜底
         var LABELS = [
-          { en: 'angry',     zh: '生气', char: '😠', emoji: 'assets/emoji-angry.png?v=2' },
-          { en: 'disgusted', zh: '厌恶', char: '🤢', emoji: 'assets/emoji-disgusted.png?v=2' },
-          { en: 'fearful',   zh: '害怕', char: '😨', emoji: 'assets/emoji-fearful.png?v=2' },
-          { en: 'happy',     zh: '开心', char: '😄', emoji: 'assets/emoji-happy.png?v=2' },
-          { en: 'sad',       zh: '难过', char: '😢', emoji: 'assets/emoji-sad.png?v=2' },
-          { en: 'surprised', zh: '惊讶', char: '😮', emoji: 'assets/emoji-surprised.png?v=2' },
-          { en: 'neutral',   zh: '平静', char: '😐', emoji: 'assets/emoji-neutral.png?v=2' }
+          { en: 'angry',     zh: '生气', char: '😠', emoji: 'assets/emoji-angry.png?v=3' },
+          { en: 'disgusted', zh: '厌恶', char: '🤢', emoji: 'assets/emoji-disgusted.png?v=3' },
+          { en: 'fearful',   zh: '害怕', char: '😨', emoji: 'assets/emoji-fearful.png?v=3' },
+          { en: 'happy',     zh: '开心', char: '😄', emoji: 'assets/emoji-happy.png?v=3' },
+          { en: 'sad',       zh: '难过', char: '😢', emoji: 'assets/emoji-sad.png?v=3' },
+          { en: 'surprised', zh: '惊讶', char: '😮', emoji: 'assets/emoji-surprised.png?v=3' },
+          { en: 'neutral',   zh: '平静', char: '😐', emoji: 'assets/emoji-neutral.png?v=3' }
         ];
 
         var stage = document.getElementById('stage');
@@ -500,8 +323,8 @@
            inference is fully local; no photo ever leaves the device. */
         var SEG_SIZES = [216,24,10368,48,20736,48,41472,96,82944,96,9216,96,96,672,7];
         function loadModel() {
-          setStatus('模型加载中…', '');
-          return fetch('assets/weights.bin?v=2')
+          setStatus('准备中…', '');
+          return fetch('assets/weights.bin?v=3')
             .then(function (r) {
               if (!r.ok) throw new Error('weights ' + r.status);
               return r.arrayBuffer();
@@ -521,11 +344,11 @@
               jsForward = makeFerNet(w);
               engine = 'js';
               modelReady = true;
-              setStatus('模型就绪 · 本地推理', 'on');
+              setStatus('可以开始啦', 'on');
             })
             .catch(function (err) {
-              setStatus('模型加载失败', 'err');
-              setHint('模型没加载成功，刷新页面再试一次。');
+              setStatus('加载失败，请刷新试试', 'err');
+              setHint('没加载成功，刷新页面再试一次。');
               throw err;
             });
         }
@@ -859,19 +682,19 @@
         }
         function loadDetector() {
           if (detectorPromise) return detectorPromise;
-          detectorPromise = fetch('assets/cascade.bin?v=2')
+          detectorPromise = fetch('assets/cascade.bin?v=3')
             .then(function (r) {
               if (!r.ok) throw new Error('cascade ' + r.status);
               return r.arrayBuffer();
             })
             .then(function (buf) {
               cascadeClassify = pico.unpack_cascade(new Int8Array(buf));
-              setDetectStatus('自动找脸就绪', 'on');
+              setDetectStatus('自动找脸已开启', 'on');
               return cascadeClassify;
             })
             .catch(function () {
               cascadeClassify = null;
-              setDetectStatus('自动找脸不可用 · 可手动框选', 'err');
+              setDetectStatus('请手动对准脸框', 'err');
               return null;
             });
           return detectorPromise;
@@ -1101,14 +924,13 @@
           var lead = probs[top] - probs[second];
           var note;
           if (probs[top] >= 0.6) {
-            note = '信号很强，这张脸基本就是<b>' + LABELS[top].zh + '</b>，领先第二名 ' +
-              (lead * 100).toFixed(1) + ' 个百分点。';
+            note = '很明显，这就是<b>' + LABELS[top].zh + '</b>，把握 ' + Math.round(probs[top]*100) + '%。';
           } else if (probs[top] >= 0.35) {
-            note = '倾向<b>' + LABELS[top].zh + '</b>，但和<b>' + LABELS[second].zh +
-              '</b>（' + (probs[second] * 100).toFixed(1) + '%）有点接近，表情可能比较收着。';
+            note = '看起来更像<b>' + LABELS[top].zh + '</b>，但和<b>' + LABELS[second].zh +
+              '</b>也有点像，表情可能比较收着。';
           } else {
-            note = '这张脸比较难读，<b>' + LABELS[top].zh + '</b>只是略占上风。' +
-              '把人脸框对准、光线均匀些，结果会更稳。';
+            note = '这个表情有点难猜，<b>' + LABELS[top].zh + '</b>只是略占上风。' +
+              '把脸框对准、光线亮一点，会更准哦。';
           }
           verdict.innerHTML = note;
           order.forEach(function (idx, rank) {
@@ -1136,13 +958,13 @@
             box = { x: 0, y: 0, size: Math.min(W, H) };
             clampBox();
             renderBox();
-            faceTag.textContent = '整图即人脸';
-            setHint(sourceLabel + '这张图本身就是一张脸，整图送进模型，识别完亮出对应 emoji。');
+            faceTag.textContent = '就是这张脸';
+            setHint(sourceLabel + '正在识别表情…');
             infer();
             return;
           }
-          faceTag.textContent = '正在自动找脸…';
-          setHint(sourceLabel + '正在自动找脸…');
+          faceTag.textContent = '正在找脸…';
+          setHint(sourceLabel + '正在找脸，马上就好…');
           var detectorWait = Promise.race([
             loadDetector(),
             new Promise(function (resolve) { setTimeout(resolve, 5000); })
@@ -1157,19 +979,17 @@
             if (currentImg !== img) return;
             if (found) {
               box = found; clampBox(); renderBox();
-              faceTag.textContent = '已自动定位人脸 · 可微调';
-              setHint(sourceLabel + '已自动框住人脸，识别完对应 emoji 会亮出来。' +
-                '框得不准就拖一拖、拉右下角缩放，松手自动重测。');
+              faceTag.textContent = '找到啦 · 可拖动微调';
+              setHint(sourceLabel + '找到脸啦！框得不准就拖一拖，松手会自动重新识别。');
             } else {
-              faceTag.textContent = '没找到脸 · 手动对准红框';
-              setHint(sourceLabel + '没自动找到脸（侧脸、遮挡或光线太暗时容易这样）：' +
-                '把红框拖到脸上对准，拉右下角缩放，松手自动识别。');
+              faceTag.textContent = '没找到脸 · 把框对准脸';
+              setHint(sourceLabel + '没找到脸（侧脸或光线太暗时容易这样），把框拖到脸上对准就好。');
             }
             infer();
           }).catch(function () {
             if (currentImg !== img) return;
-            faceTag.textContent = '手动对准红框';
-            setHint(sourceLabel + '自动找脸没跑通，把红框拖到脸上对准，松手自动识别。');
+            faceTag.textContent = '把框对准脸';
+            setHint(sourceLabel + '把框拖到脸上对准，松手自动识别。');
             infer();
           });
         }
@@ -1239,10 +1059,10 @@
           fileInput.value = '';
         });
         document.getElementById('sampleSurprised').addEventListener('click', function () {
-          loadFromSrc('assets/sample-kelly.jpg?v=2', '示例图：');
+          loadFromSrc('assets/sample-kelly.jpg?v=3', '示例图：');
         });
         document.getElementById('sampleNeutral').addEventListener('click', function () {
-          loadFromSrc('assets/sample-a.jpg?v=2', '示例图（48×48 灰度脸）：');
+          loadFromSrc('assets/sample-a.jpg?v=3', '示例图：');
         });
 
         ['dragenter', 'dragover'].forEach(function (ev) {
@@ -1315,7 +1135,7 @@
           try { found = detectFacePico(video, vw, vh, 360); } catch (e) { found = null; }
           if (!found) {
             liveBox.style.display = 'none';
-            setLiveBadge(null, '寻找人脸中…');
+            setLiveBadge(null, '把脸放进画面…');
             return;
           }
           // preview is mirrored (scaleX(-1)), so mirror the box too
@@ -1354,7 +1174,7 @@
         }
         document.getElementById('cameraBtn').addEventListener('click', function () {
           if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            setHint('这个浏览器不给网页开摄像头，用「上传照片」拍一张再选也一样。');
+            setHint('这个浏览器不让开摄像头（微信里有时会这样），改用「上传照片识别」也一样好玩。');
             return;
           }
           camera.classList.add('open');
@@ -1365,14 +1185,14 @@
           }).then(function (s) {
             stream = s;
             video.srcObject = s;
-            setLiveBadge(null, '寻找人脸中…');
-            cameraHint.textContent = '实时监测中：红框会自动跟上你的脸，emoji 随表情变。' +
-              '满意了点「拍一张」定格出完整概率。';
+            setLiveBadge(null, '把脸放进画面…');
+            cameraHint.textContent = '对着镜头做个表情吧，emoji 会跟着你变。' +
+              '满意了就点「拍一张」定格。';
             loadDetector();
             liveLoop(++liveGen);
           }).catch(function () {
-            setLiveBadge(null, '摄像头未打开');
-            cameraHint.textContent = '摄像头没打开（多半是没给权限）。关掉后用「上传照片」也一样，同样自动框脸出 emoji。';
+            setLiveBadge(null, '摄像头没打开');
+            cameraHint.textContent = '摄像头没打开，可能是没给权限，微信里也可能受限。关掉后改用「上传照片识别」，一样能出 Emoji。';
           });
         });
         document.getElementById('cameraClose').addEventListener('click', closeCamera);
@@ -1394,7 +1214,7 @@
         loadModel().then(function () {
           if (currentImg) infer();
         }).catch(function () { /* status already shown */ });
-        loadFromSrc('assets/sample-kelly.jpg?v=2', '示例图：');
+        loadFromSrc('assets/sample-kelly.jpg?v=3', '示例图：');
       })();
     </script>
   </body>
