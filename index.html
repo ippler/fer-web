@@ -271,6 +271,41 @@
       .camera .btn-ghost{background:rgba(120,120,128,.32);color:#fff}
       .live-badge{font-weight:600}
       .face-box{border-radius:14px}
+
+      /* ===== 心情解签 ===== */
+      .fortune{margin-top:16px;background:linear-gradient(160deg,#fff8ec,#fff1ec);
+        border:.5px solid rgba(225,6,0,.14);border-radius:16px;padding:16px 18px;
+        display:flex;gap:14px;align-items:flex-start}
+      .fortune-emoji{width:52px;height:52px;flex:none;filter:drop-shadow(0 4px 10px rgba(0,0,0,.16))}
+      .fortune-title{font-size:12.5px;font-weight:700;color:var(--red-dark);
+        letter-spacing:.14em;margin:2px 0 5px}
+      .fortune-text{font-size:17px;font-weight:700;line-height:1.5;color:var(--ink)}
+      .fortune-sub{font-size:12.5px;color:var(--ink2);margin-top:6px;line-height:1.55}
+
+      /* ===== 弱光补光 ===== */
+      .fill-btn{display:none;margin:0 auto;background:#fff;color:#1c1c1e;border:0;
+        border-radius:999px;padding:11px 22px;font-size:15px;font-weight:700;
+        box-shadow:0 6px 24px rgba(255,255,255,.35);animation:fillPulse 1.6s ease-in-out infinite}
+      .fill-btn.show{display:block}
+      .fill-btn:active{transform:scale(.96)}
+      @keyframes fillPulse{0%,100%{box-shadow:0 6px 24px rgba(255,255,255,.25)}
+        50%{box-shadow:0 6px 34px rgba(255,236,190,.75)}}
+      .fill-light{position:fixed;inset:0;z-index:60;display:none;background:#fffdf6;
+        flex-direction:column;align-items:center;justify-content:space-between;
+        padding:calc(26px + env(safe-area-inset-top,0px)) 22px
+          max(26px,env(safe-area-inset-bottom,0px));text-align:center}
+      .fill-light.open{display:flex}
+      .fill-light.warm{background:#fff3d9}
+      .fill-light .fill-title{font-size:21px;font-weight:800;color:#3a3226;margin:0}
+      .fill-light .fill-tip{font-size:14.5px;color:#8a7a5f;line-height:1.65;margin:8px auto 0;max-width:340px}
+      .fill-light .fill-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center}
+      .fill-chip{border:1.5px solid #e5d9c3;background:rgba(255,255,255,.75);color:#6b5d43;
+        border-radius:999px;padding:9px 18px;font-size:14px;font-weight:700}
+      .fill-chip.selected{border-color:var(--red);color:var(--red-dark);background:#fff}
+      .fill-close{border:0;background:#1c1c1e;color:#fff;border-radius:999px;
+        padding:13px 30px;font-size:16px;font-weight:700}
+      .fill-close:active,.fill-chip:active{transform:scale(.96)}
+      @media(prefers-reduced-motion:reduce){.fill-btn{animation:none}}
     </style>
   </head>
   <body>
@@ -333,6 +368,14 @@
           <button class="history-clear" id="historyClear" type="button">清空</button>
         </div>
         <p class="history-note">只记录表情和时间，不存照片；数据只存在这台手机的浏览器里，最多保留最近 100 条。</p>
+        <div class="fortune" id="fortune" aria-live="polite">
+          <img class="fortune-emoji" id="fortuneEmoji" src="assets/emoji-neutral.png?v=5" alt="" />
+          <div>
+            <p class="fortune-title">今日心情签</p>
+            <div class="fortune-text" id="fortuneText">签筒准备中…</div>
+            <div class="fortune-sub" id="fortuneSub"></div>
+          </div>
+        </div>
         <div class="history-dist" id="historyDist"></div>
         <ul class="history-list" id="historyList"></ul>
         <p class="history-empty" id="historyEmpty">还没有记录。拍一张或上传照片识别后，这里会留下你的心情足迹。</p>
@@ -366,9 +409,22 @@
         </div>
       </div>
       <p id="cameraHint">对着镜头做个表情吧，Emoji 会跟着你变。</p>
+      <button class="fill-btn" id="fillBtn" type="button">💡 有点暗，点我开补光</button>
       <div class="row">
         <button class="btn btn-primary" id="captureBtn" type="button">拍一张</button>
         <button class="btn btn-ghost" id="cameraClose" type="button">关闭</button>
+      </div>
+    </div>
+
+    <div class="fill-light" id="fillLight" role="dialog" aria-label="屏幕补光">
+      <div>
+        <p class="fill-title">💡 屏幕补光中</p>
+        <p class="fill-tip">把屏幕亮度调到最高，手机举到脸前当补光灯，脸对着光。照亮了就关掉补光，回到检测拍一张。</p>
+      </div>
+      <div class="fill-controls">
+        <button class="fill-chip selected" id="fillCool" type="button">冷白光</button>
+        <button class="fill-chip" id="fillWarm" type="button">暖黄光</button>
+        <button class="fill-close" id="fillClose" type="button">关掉补光，回到检测</button>
       </div>
     </div>
 
@@ -494,7 +550,7 @@
               jsForward = makeFerNet(w);
               engine = 'js';
               modelReady = true;
-              setStatus('可以开始啦', 'on');
+              setStatus('本地模型已部署', 'on');
             })
             .catch(function (err) {
               setStatus('加载失败，请刷新试试', 'err');
@@ -1330,8 +1386,129 @@
           } catch (e) { /* private mode etc: history just won't persist */ }
           renderHistory();
         }
+        /* ---------- 心情趣味解签 ----------
+           Purely local: reads the same localStorage history, picks a
+           playful line from the dominant emotion / mix. Seeded by date +
+           data shape so the same day + same records give the same签,
+           but it refreshes as new records land. */
+        var FORTUNE_POOLS = {
+          guide: [
+            '签筒还空着呢。先拍几张表情，攒够 3 条记录，签就摇得出来了。',
+            '天机未到，记录太少。多来测几次表情，这里会给你一句专属签文。'
+          ],
+          balanced: [
+            '本周你是悲喜交加打工人，表情轮着上岗，谁也不肯让谁。',
+            '情绪光谱拉满的一周，喜怒哀乐全勤打卡，这叫生活丰富。',
+            '没有哪种表情能代表你，说明你这周活得挺立体。',
+            '心情像随机播放的歌单，下一首永远猜不到。'
+          ],
+          happy: [
+            '开心占了大头，这周的你自带阳光，适合把好运分给朋友。',
+            '笑容是你的主打歌，继续单曲循环，好运在路上。',
+            '快乐浓度超标，建议适量分享，防止朋友嫉妒。',
+            '这周的表情管理满分，镜头前你就是主角。'
+          ],
+          neutral: [
+            '平静如水的一周，情绪稳得像开了防抖。',
+            '内心毫无波澜，甚至有点想喝杯茶。稳，就是你的超能力。',
+            '这周你走的是淡定路线，天塌下来先把表情摆平。',
+            '波澜不惊打工人，KPI 是稳住心态，你超额完成了。'
+          ],
+          sad: [
+            '难过有点多，抱抱你。低落只是天气，不是气候，会转晴的。',
+            '这周心情下了点小雨，记得给自己撑把伞，吃点好吃的。',
+            '眼泪和难过都合法，休息一下，明天再战。',
+            '乌云占了上风，但乌云的职业生涯一般都不长。'
+          ],
+          angry: [
+            '火气有点旺，深呼吸三次，世界还值得温柔以待。',
+            '生气次数偏多，建议把怒气值换成运动量，出汗比生气划算。',
+            '这周你像个小火山，喷发前先想想，值不值得为它浪费表情。',
+            '怒气是信号不是命令，听听它想说什么，再决定发不发火。'
+          ],
+          surprised: [
+            '惊讶连连的一周，生活天天给你发彩蛋。',
+            '你的表情说明：这周的剧情反转有点多，编剧很努力。',
+            '惊喜（或惊吓）管够，心脏锻炼效果显著。',
+            '世界天天给你出选择题，你的表情全是「啊？」。'
+          ],
+          fearful: [
+            '害怕有点多，别怕，怕本身说明你在认真对待生活。',
+            '这周你有点紧绷，放松肩膀，事情一件一件来。',
+            '胆小不是缺点，是谨慎的另一种说法。今晚早点睡。',
+            '心里的小鼓敲个不停，找个信任的人聊聊，会好很多。'
+          ],
+          disgusted: [
+            '嫌弃脸出镜率很高，这周是不是遇到了不少离谱事。',
+            '厌恶占了上风，说明你的底线很清晰，离谱的人和事请绕道。',
+            '这周你的表情在说：就这？品味太高也是种负担。',
+            '嫌弃归嫌弃，别让烂事占你太多表情额度。'
+          ],
+          negative: [
+            '负面情绪组团来访，这周辛苦了。先照顾好自己，再谈其他。',
+            '心情指数偏低，建议立刻安排一顿好吃的和一觉好睡。',
+            '这周有点难熬，但你还在坚持测表情，说明没被打倒。',
+            '低气压一周，记得：求助不是示弱，是给自己充电。'
+          ],
+          streak: [
+            '最近几次都是同一个表情，你这是把心情调成了单曲循环。',
+            '连着几次表情不变，情绪很专一，也该换换口味了。'
+          ]
+        };
+        function fortuneSeed(str) {
+          var h = 2166136261;
+          for (var i = 0; i < str.length; i++) {
+            h ^= str.charCodeAt(i);
+            h = Math.imul(h, 16777619);
+          }
+          return Math.abs(h);
+        }
+        function computeFortune(arr) {
+          var now = Date.now(), weekMs = 7 * 24 * 3600 * 1000;
+          var recent = arr.filter(function (e) { return now - e.t < weekMs; });
+          var pool = recent.length >= 3 ? recent : arr;
+          var scope = recent.length >= 3 ? '最近 7 天' : '全部记录';
+          if (pool.length < 3) {
+            return { key: 'guide', en: 'neutral', n: pool.length, scope: scope,
+                     topZh: null, topPct: 0 };
+          }
+          var counts = {};
+          pool.forEach(function (e) { counts[e.en] = (counts[e.en] || 0) + 1; });
+          var sorted = Object.keys(counts).sort(function (a, b) {
+            return counts[b] - counts[a];
+          });
+          var top = sorted[0], topShare = counts[top] / pool.length;
+          var neg = ['angry', 'sad', 'fearful', 'disgusted'].reduce(
+            function (s, en) { return s + (counts[en] || 0); }, 0) / pool.length;
+          var streak = pool.length >= 3 &&
+            pool[0].en === pool[1].en && pool[1].en === pool[2].en;
+          var key;
+          if (streak && topShare >= 0.8) key = 'streak';
+          else if (neg >= 0.55 && top !== 'happy') key = 'negative';
+          else if (topShare < 0.35 && sorted.length >= 4) key = 'balanced';
+          else key = top;
+          return { key: key, en: top, n: pool.length, scope: scope,
+                   topZh: LABELS.filter(function (l) { return l.en === top; })[0].zh,
+                   topPct: Math.round(topShare * 100) };
+        }
+        function renderFortune(arr) {
+          var f = computeFortune(arr);
+          var lines = FORTUNE_POOLS[f.key] || FORTUNE_POOLS.guide;
+          var d = new Date();
+          var seedStr = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' +
+            d.getDate() + '|' + f.key + '|' + f.n + '|' + f.topPct;
+          var line = lines[fortuneSeed(seedStr) % lines.length];
+          var label = LABELS.filter(function (l) { return l.en === f.en; })[0];
+          document.getElementById('fortuneEmoji').src = label.emoji;
+          document.getElementById('fortuneText').textContent = line;
+          document.getElementById('fortuneSub').textContent = f.topZh
+            ? '基于' + f.scope + ' ' + f.n + ' 条记录 · 主导表情「' + f.topZh +
+              '」占 ' + f.topPct + '% · 只存在这台手机里，图个乐'
+            : '已有 ' + f.n + ' 条记录，攒够 3 条就能解签 · 只存在这台手机里';
+        }
         function renderHistory() {
           var arr = loadHistory();
+          renderFortune(arr);
           var list = document.getElementById('historyList');
           var dist = document.getElementById('historyDist');
           var empty = document.getElementById('historyEmpty');
@@ -1456,6 +1633,35 @@
         var liveText = document.getElementById('liveText');
         var liveConf = document.getElementById('liveConf');
         var stream = null;
+        var fillBtn = document.getElementById('fillBtn');
+        var fillLight = document.getElementById('fillLight');
+        var darkStreak = 0; // consecutive dark ticks before offering fill light
+        function updateFillOffer(brightness) {
+          if (brightness == null) return;
+          if (brightness < 70) {
+            darkStreak++;
+            if (darkStreak >= 3) fillBtn.classList.add('show');
+          } else if (brightness > 95) {
+            darkStreak = 0;
+            fillBtn.classList.remove('show');
+          }
+        }
+        fillBtn.addEventListener('click', function () {
+          fillLight.classList.add('open');
+        });
+        document.getElementById('fillClose').addEventListener('click', function () {
+          fillLight.classList.remove('open');
+        });
+        document.getElementById('fillCool').addEventListener('click', function () {
+          fillLight.classList.remove('warm');
+          this.classList.add('selected');
+          document.getElementById('fillWarm').classList.remove('selected');
+        });
+        document.getElementById('fillWarm').addEventListener('click', function () {
+          fillLight.classList.add('warm');
+          this.classList.add('selected');
+          document.getElementById('fillCool').classList.remove('selected');
+        });
         var liveGen = 0;   // bumped on close so stale loops stop
         var liveTracks = [];  // [{cx,cy,size,smooth:[7],shownTop,misses}]
         var liveInterval = 260; // adaptive, ms between ticks
@@ -1501,12 +1707,13 @@
           cameraStage.style.setProperty('--ar', vw / vh);
           var diag = null;
           try { diag = detectFacesPico(video, vw, vh, 360); } catch (e) { diag = null; }
+          if (diag) updateFillOffer(diag.brightness);
           if (!diag || !diag.faces.length) {
             liveTracks.forEach(function (t) { t.misses++; });
             liveTracks = liveTracks.filter(function (t) { return t.misses < 3; });
             if (!liveTracks.length) liveLayer.innerHTML = '';
             setLiveBadge(null, diag && diag.brightness < 55
-              ? '有点暗，找个亮一点的地方…'
+              ? '有点暗，点下面的补光试试…'
               : (diag && diag.weakCount > 0
                   ? '脸正对镜头、露出整张脸…'
                   : '把脸放进画面，离镜头近一点…'));
@@ -1590,6 +1797,9 @@
         }
 
         function closeCamera() {
+          fillLight.classList.remove('open');
+          fillBtn.classList.remove('show');
+          darkStreak = 0;
           liveGen++;
           liveTracks = [];
           liveInterval = 260;
