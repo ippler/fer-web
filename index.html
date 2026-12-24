@@ -9,8 +9,8 @@
     <title>Emoji 表情自动识别</title>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
     <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
-    <link rel="preload" href="https://cdn.jsdelivr.net/gh/ippler/fer-web@main/assets/weights.bin?v=7" as="fetch" crossorigin />
-    <link rel="preload" href="https://cdn.jsdelivr.net/gh/ippler/fer-web@main/assets/cascade.bin?v=7" as="fetch" crossorigin />
+    <link rel="preload" href="https://cdn.jsdelivr.net/gh/ippler/fer-web@main/assets/weights.bin?v=8" as="fetch" crossorigin />
+    <link rel="preload" href="https://cdn.jsdelivr.net/gh/ippler/fer-web@main/assets/cascade.bin?v=8" as="fetch" crossorigin />
     <style>
       :root{
         --red:#e10600; --red-dark:#b00500; --ink:#1c1c22; --ink2:#7a7a86;
@@ -318,6 +318,29 @@
       .stage .empty .faces{animation:emptyPulse 1.8s ease-in-out infinite}
       @keyframes emptyPulse{0%,100%{opacity:.55}50%{opacity:1}}
       @media(prefers-reduced-motion:reduce){.stage .empty .faces{animation:none}}
+
+      /* ===== v8: 更新提示 / 保存图 / 摄像头工具 ===== */
+      .update-banner{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 10px);
+        z-index:60;background:rgba(28,28,30,.92);color:#fff;border:0;border-radius:999px;
+        padding:11px 20px;font-size:14.5px;font-weight:700;box-shadow:0 8px 28px rgba(0,0,0,.25);
+        backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4)}
+      .update-banner:active{transform:translateX(-50%) scale(.96)}
+      .save-row{margin-top:14px}
+      .save-btn{width:100%}
+      .save-btn:disabled{opacity:.45}
+      .camera video.no-mirror{transform:none}
+      .cam-tools{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+      .cam-tool{border:0;background:rgba(120,120,128,.16);color:var(--text,#1c1c1e);
+        border-radius:999px;padding:10px 18px;font-size:14.5px;font-weight:700}
+      .cam-tool:active{transform:scale(.96)}
+      .save-overlay{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.72);
+        display:none;align-items:center;justify-content:center;padding:20px}
+      .save-overlay.open{display:flex}
+      .save-sheet{background:#fff;border-radius:24px;padding:16px;max-width:420px;width:100%;
+        max-height:92vh;overflow:auto;text-align:center}
+      .save-sheet img{width:100%;border-radius:16px;display:block}
+      .save-tip{font-size:14.5px;color:#636366;line-height:1.6;margin:12px 4px}
+      .save-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
     </style>
   </head>
   <body>
@@ -367,6 +390,9 @@
           <p class="verdict" id="verdict">点「实时检测」对着镜头做个表情，或者上传照片、点示例图试试。</p>
           <div class="face-list" id="faceList" aria-label="照片里的人脸"></div>
           <div class="bars" id="bars"></div>
+          <div class="save-row">
+            <button class="btn btn-ghost save-btn" id="saveBtn" type="button" disabled>💾 保存这张图（照片 + Emoji）</button>
+          </div>
         </section>
       </div>
 
@@ -406,6 +432,19 @@
       <footer>Emoji 表情自动识别 · 好玩为主，图个乐</footer>
     </main>
 
+    <button class="update-banner" id="updateBanner" type="button" hidden>✨ 有新版本，点我刷新</button>
+
+    <div class="save-overlay" id="saveOverlay" role="dialog" aria-label="保存识别图">
+      <div class="save-sheet">
+        <img id="saveImg" alt="合成好的表情识别图" />
+        <p class="save-tip">微信里长按上面的图片，选「保存图片」就能存到相册；也可以点下面的下载按钮。</p>
+        <div class="save-actions">
+          <a class="btn btn-primary" id="saveDownload" href="#" download="emoji表情识别.jpg">下载图片</a>
+          <button class="btn btn-ghost" id="saveClose" type="button">关闭</button>
+        </div>
+      </div>
+    </div>
+
     <div class="camera" id="camera" role="dialog" aria-label="拍照识别">
       <div class="camera-stage" id="cameraStage">
         <video id="cameraVideo" autoplay playsinline muted></video>
@@ -418,6 +457,10 @@
       </div>
       <p id="cameraHint">对着镜头做个表情吧，Emoji 会跟着你变。</p>
       <button class="fill-btn" id="fillBtn" type="button">💡 有点暗，点我开补光</button>
+      <div class="cam-tools">
+        <button class="cam-tool" id="switchCamBtn" type="button">🔄 前后摄像头</button>
+        <button class="cam-tool" id="mirrorBtn" type="button">🪞 镜像：开</button>
+      </div>
       <div class="row">
         <button class="btn btn-primary" id="captureBtn" type="button">拍一张</button>
         <button class="btn btn-ghost" id="cameraClose" type="button">关闭</button>
@@ -568,14 +611,14 @@
           return pump();
         }
         function fetchAsset(name, key) {
-          return fetchWithTimeout(ASSET_CDN + name + '?v=7', 8000)
+          return fetchWithTimeout(ASSET_CDN + name + '?v=8', 8000)
             .then(function (r) {
               if (!r.ok) throw new Error(name + ' cdn ' + r.status);
               return readWithProgress(r, key);
             })
             .catch(function () {
               loadProgress[key] = 0; renderLoadProgress();
-              return fetch('assets/' + name + '?v=7').then(function (r) {
+              return fetch('assets/' + name + '?v=8').then(function (r) {
                 if (!r.ok) throw new Error(name + ' ' + r.status);
                 return readWithProgress(r, key);
               });
@@ -976,7 +1019,7 @@
         // Returns {faces:[{box:{x,y,size},score}], brightness, bestScore,
         // weakCount} in source pixels. Runs on a downscaled grayscale copy.
         function detectFacesPico(source, srcW, srcH, maxDim) {
-          var empty = { faces: [], brightness: 128, bestScore: 0, weakCount: 0 };
+          var empty = { faces: [], brightness: 128, bestScore: 0, weakCount: 0, weakEdge: 0 };
           if (!cascadeClassify || !srcW || !srcH) return empty;
           var scale = Math.min(1, maxDim / Math.max(srcW, srcH));
           var w = Math.max(1, Math.round(srcW * scale));
@@ -1004,13 +1047,18 @@
               maxsize: Math.max(w, h),
               scalefactor: 1.1
             }), 0.2);
-          var bestScore = 0, weakCount = 0, cands = [];
+          var bestScore = 0, weakCount = 0, weakEdge = 0, cands = [];
           dets.forEach(function (d) {
             // d = [row, col, size, score]; score > 5 is pico's empirical
             // face threshold.
             if (d[3] > bestScore) bestScore = d[3];
             if (d[3] > 5) cands.push(d);
-            else if (d[3] > 2.5) weakCount++;
+            else if (d[3] > 2.5) {
+              weakCount++;
+              // Weak signal hugging the border: face likely half out of frame.
+              if (d[1] < d[2] * 0.6 || d[1] > w - d[2] * 0.6 ||
+                  d[0] < d[2] * 0.6 || d[0] > h - d[2] * 0.6) weakEdge++;
+            }
           });
           // NMS: cluster_detections already merges near-duplicates; this
           // extra pass drops heavily-overlapping leftovers, keeping the
@@ -1046,7 +1094,8 @@
             }),
             brightness: lumN ? lumSum / lumN : 128,
             bestScore: bestScore,
-            weakCount: weakCount
+            weakCount: weakCount,
+            weakEdge: weakEdge
           };
         }
 
@@ -1055,6 +1104,12 @@
         function noFaceReason(diag) {
           if (diag && diag.brightness < 55) {
             return '画面有点暗，脸藏在阴影里了。找个亮一点的地方，或者开个灯再试试。';
+          }
+          if (diag && diag.weakEdge > 0 && diag.weakEdge >= diag.weakCount / 2) {
+            return '脸好像有一半跑出画面了。把脸挪到画面中间，整张脸都露出来试试。';
+          }
+          if (diag && diag.bestScore > 3.5) {
+            return '差一点就认出来了——多半是侧着脸、被手或头发挡住了。脸转正一点，别挡住脸，再试一次。';
           }
           if (diag && diag.weakCount > 0) {
             return '好像有张脸，但看不太清——可能是侧着脸或被挡住了。把脸正对镜头、露出整张脸会好很多。';
@@ -1300,6 +1355,7 @@
         }
 
         function renderResult(probs) {
+          document.getElementById('saveBtn').disabled = !faces.some(function (f) { return f.top != null; });
           var order = probs.map(function (p, i) { return i; })
             .sort(function (a, b) { return probs[b] - probs[a]; });
           var top = order[0], second = order[1];
@@ -1705,6 +1761,8 @@
         var liveText = document.getElementById('liveText');
         var liveConf = document.getElementById('liveConf');
         var stream = null;
+        var facing = 'user';   // 'user' front / 'environment' back
+        var mirrored = true;   // selfie preview mirror (front default on)
         var fillBtn = document.getElementById('fillBtn');
         var fillLight = document.getElementById('fillLight');
         var darkStreak = 0; // consecutive dark ticks before offering fill light
@@ -1786,9 +1844,13 @@
             if (!liveTracks.length) liveLayer.innerHTML = '';
             setLiveBadge(null, diag && diag.brightness < 55
               ? '有点暗，点下面的补光试试…'
-              : (diag && diag.weakCount > 0
-                  ? '脸正对镜头、露出整张脸…'
-                  : '把脸放进画面，离镜头近一点…'));
+              : (diag && diag.weakEdge > 0 && diag.weakEdge >= diag.weakCount / 2
+                  ? '脸出画面了，往中间挪一点…'
+                  : (diag && diag.bestScore > 3.5
+                      ? '脸转正一点，别挡住脸…'
+                      : (diag && diag.weakCount > 0
+                          ? '脸正对镜头、露出整张脸…'
+                          : '把脸放进画面，离镜头近一点…'))));
             schedule();
             return;
           }
@@ -1847,7 +1909,7 @@
             var el = document.createElement('div');
             el.className = 'live-box';
             el.style.display = 'block';
-            el.style.left = ((vw - t.box.x - t.box.size) / vw * 100) + '%';
+            el.style.left = ((mirrored ? (vw - t.box.x - t.box.size) : t.box.x) / vw * 100) + '%';
             el.style.top = (t.box.y / vh * 100) + '%';
             el.style.width = (t.box.size / vw * 100) + '%';
             el.style.height = (t.box.size / vh * 100) + '%';
@@ -1883,28 +1945,57 @@
           }
           video.srcObject = null;
         }
+        function applyMirror() {
+          video.classList.toggle('no-mirror', !mirrored);
+          document.getElementById('mirrorBtn').textContent =
+            '🪞 镜像：' + (mirrored ? '开' : '关');
+        }
+        function startCamera() {
+          setLiveBadge(null, '正在打开摄像头…');
+          cameraHint.textContent = '正在打开摄像头…';
+          if (stream) {
+            stream.getTracks().forEach(function (t) { t.stop(); });
+            stream = null;
+          }
+          var gen = ++liveGen;
+          navigator.mediaDevices.getUserMedia({
+            video: { facingMode: facing }, audio: false
+          }).then(function (s) {
+            if (gen !== liveGen) { // closed/switched meanwhile
+              s.getTracks().forEach(function (t) { t.stop(); });
+              return;
+            }
+            stream = s;
+            video.srcObject = s;
+            applyMirror();
+            setLiveBadge(null, '把脸放进画面…');
+            cameraHint.textContent = '对着镜头做个表情吧，emoji 会跟着你变；朋友一起入镜也行，每张脸都有自己的 emoji。' +
+              '满意了就点「拍一张」定格。';
+            loadDetector();
+            liveLoop(gen);
+          }).catch(function () {
+            setLiveBadge(null, '摄像头没打开');
+            cameraHint.textContent = '摄像头没打开，可能是没给权限，微信里也可能受限。关掉后改用「上传照片识别」，一样能出 Emoji。';
+          });
+        }
         document.getElementById('cameraBtn').addEventListener('click', function () {
           if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
             setHint('这个浏览器不让开摄像头（微信里有时会这样），改用「上传照片识别」也一样好玩。');
             return;
           }
           camera.classList.add('open');
-          setLiveBadge(null, '正在打开摄像头…');
-          cameraHint.textContent = '正在打开摄像头…';
-          navigator.mediaDevices.getUserMedia({
-            video: { facingMode: 'user' }, audio: false
-          }).then(function (s) {
-            stream = s;
-            video.srcObject = s;
-            setLiveBadge(null, '把脸放进画面…');
-            cameraHint.textContent = '对着镜头做个表情吧，emoji 会跟着你变；朋友一起入镜也行，每张脸都有自己的 emoji。' +
-              '满意了就点「拍一张」定格。';
-            loadDetector();
-            liveLoop(++liveGen);
-          }).catch(function () {
-            setLiveBadge(null, '摄像头没打开');
-            cameraHint.textContent = '摄像头没打开，可能是没给权限，微信里也可能受限。关掉后改用「上传照片识别」，一样能出 Emoji。';
-          });
+          startCamera();
+        });
+        document.getElementById('switchCamBtn').addEventListener('click', function () {
+          facing = facing === 'user' ? 'environment' : 'user';
+          // Back camera reads naturally unmirrored; front defaults mirrored.
+          mirrored = facing === 'user';
+          applyMirror();
+          if (camera.classList.contains('open')) startCamera();
+        });
+        document.getElementById('mirrorBtn').addEventListener('click', function () {
+          mirrored = !mirrored;
+          applyMirror();
         });
         document.getElementById('cameraClose').addEventListener('click', closeCamera);
         document.getElementById('captureBtn').addEventListener('click', function () {
@@ -1913,11 +2004,119 @@
           canvas.width = video.videoWidth;
           canvas.height = video.videoHeight;
           var ctx = canvas.getContext('2d');
-          ctx.translate(canvas.width, 0);
-          ctx.scale(-1, 1); // un-mirror the selfie preview
+          if (mirrored) {
+            ctx.translate(canvas.width, 0);
+            ctx.scale(-1, 1); // save what the preview showed
+          }
           ctx.drawImage(video, 0, 0);
           closeCamera();
           loadFromSrc(canvas.toDataURL('image/jpeg', 0.92), '刚拍的照片：', true);
+        });
+
+        /* ---------- save result image ---------- */
+        function loadEmojiImg(src) {
+          return new Promise(function (resolve) {
+            var im = new Image();
+            im.onload = function () { resolve(im); };
+            im.onerror = function () { resolve(null); };
+            im.src = src;
+          });
+        }
+        function roundRect(ctx, x, y, w, h, r) {
+          ctx.beginPath();
+          ctx.moveTo(x + r, y);
+          ctx.arcTo(x + w, y, x + w, y + h, r);
+          ctx.arcTo(x + w, y + h, x, y + h, r);
+          ctx.arcTo(x, y + h, x, y, r);
+          ctx.arcTo(x, y, x + w, y, r);
+          ctx.closePath();
+        }
+        document.getElementById('saveBtn').addEventListener('click', function () {
+          var done = faces.filter(function (f) { return f.top != null; });
+          if (!currentImg || !done.length) return;
+          var btn = this;
+          btn.disabled = true;
+          btn.textContent = '正在合成…';
+          var W = currentImg.naturalWidth, H = currentImg.naturalHeight;
+          var scale = Math.min(1, 1080 / Math.max(W, H));
+          var pw = Math.round(W * scale), ph = Math.round(H * scale);
+          var bannerH = Math.round(Math.max(84, pw * 0.16));
+          var canvas = document.createElement('canvas');
+          canvas.width = pw; canvas.height = ph + bannerH;
+          var ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, pw, ph + bannerH);
+          ctx.drawImage(currentImg, 0, 0, pw, ph);
+          Promise.all(done.map(function (f) {
+            return loadEmojiImg(LABELS[f.top].emoji);
+          })).then(function (imgs) {
+            done.forEach(function (f, i) {
+              var bx = f.box.x * scale, by = f.box.y * scale, bs = f.box.size * scale;
+              ctx.strokeStyle = '#e10600';
+              ctx.lineWidth = Math.max(3, pw * 0.006);
+              roundRect(ctx, bx, by, bs, bs, bs * 0.12);
+              ctx.stroke();
+              var es = Math.max(44, bs * 0.42);
+              if (imgs[i]) ctx.drawImage(imgs[i], bx + bs - es * 0.55, by - es * 0.45, es, es);
+              var label = (done.length > 1 ? (i + 1) + '号 · ' : '') +
+                LABELS[f.top].zh + ' ' + Math.round(f.probs[f.top] * 100) + '%';
+              ctx.font = '700 ' + Math.max(15, pw * 0.032) + 'px -apple-system, "PingFang SC", sans-serif';
+              var tw = ctx.measureText(label).width;
+              var lx = Math.max(4, Math.min(bx, pw - tw - 24));
+              var ly = Math.min(ph - 8, by + bs + Math.max(20, pw * 0.045));
+              ctx.fillStyle = 'rgba(28,28,30,.88)';
+              roundRect(ctx, lx - 8, ly - Math.max(17, pw * 0.036), tw + 16, Math.max(24, pw * 0.05), 999);
+              ctx.fill();
+              ctx.fillStyle = '#fff';
+              ctx.fillText(label, lx, ly);
+            });
+            var sel = selFace() && selFace().top != null ? selFace() : done[0];
+            var lab = LABELS[sel.top];
+            loadEmojiImg(lab.emoji).then(function (im) {
+              var es2 = bannerH * 0.72;
+              if (im) ctx.drawImage(im, 18, ph + (bannerH - es2) / 2, es2, es2);
+              ctx.fillStyle = '#1c1c1e';
+              ctx.font = '800 ' + Math.round(bannerH * 0.3) + 'px -apple-system, "PingFang SC", sans-serif';
+              ctx.fillText('你的表情是' + lab.zh + ' · 把握 ' +
+                Math.round(sel.probs[sel.top] * 100) + '%',
+                18 + es2 + 14, ph + bannerH * 0.46);
+              ctx.fillStyle = '#8e8e93';
+              ctx.font = '600 ' + Math.round(bannerH * 0.2) + 'px -apple-system, "PingFang SC", sans-serif';
+              ctx.fillText('Emoji 表情自动识别 · 本地识别不上传照片',
+                18 + es2 + 14, ph + bannerH * 0.76);
+              var url = canvas.toDataURL('image/jpeg', 0.92);
+              document.getElementById('saveImg').src = url;
+              document.getElementById('saveDownload').href = url;
+              document.getElementById('saveOverlay').classList.add('open');
+              btn.disabled = false;
+              btn.textContent = '💾 保存这张图（照片 + Emoji）';
+            });
+          }).catch(function () {
+            btn.disabled = false;
+            btn.textContent = '💾 保存这张图（照片 + Emoji）';
+            setHint('合成图片没成功，再点一次试试。');
+          });
+        });
+        document.getElementById('saveClose').addEventListener('click', function () {
+          document.getElementById('saveOverlay').classList.remove('open');
+        });
+        document.getElementById('saveOverlay').addEventListener('click', function (e) {
+          if (e.target === this) this.classList.remove('open');
+        });
+
+        /* ---------- version update check (delayed, tiny) ---------- */
+        var PAGE_VERSION = 8;
+        setTimeout(function () {
+          fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (v) {
+              if (v && Number(v.version) > PAGE_VERSION) {
+                document.getElementById('updateBanner').hidden = false;
+              }
+            }).catch(function () { /* offline / old deploy: stay quiet */ });
+        }, 3000);
+        document.getElementById('updateBanner').addEventListener('click', function () {
+          location.replace(location.pathname + '?v=' + Date.now());
         });
 
         /* ---------- boot: skeleton first, assets in background ----------
