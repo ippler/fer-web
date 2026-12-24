@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light" />
     <meta name="description" content="拍一张或上传照片，自动找出你的脸，猜出表情，亮出对应的 Emoji。" />
-    <link rel="icon" href="assets/emoji-happy.png?v=4" />
+    <link rel="icon" href="assets/emoji-happy.png?v=5" />
     <title>Emoji 表情自动识别</title>
-    <link rel="preload" href="assets/weights.bin?v=4" as="fetch" crossorigin />
-    <link rel="preload" href="assets/cascade.bin?v=4" as="fetch" crossorigin />
-    <link rel="preload" href="assets/sample-kelly.jpg?v=4" as="image" />
+    <link rel="preload" href="assets/weights.bin?v=5" as="fetch" crossorigin />
+    <link rel="preload" href="assets/cascade.bin?v=5" as="fetch" crossorigin />
+    <link rel="preload" href="assets/sample-kelly.jpg?v=5" as="image" />
     <style>
       :root{
         --red:#e10600; --red-dark:#b00500; --ink:#1c1c22; --ink2:#7a7a86;
@@ -104,6 +104,8 @@
       .conf-pill{display:inline-block;margin-top:10px;background:#fff1ec;color:var(--red-dark);
         border-radius:999px;padding:6px 16px;font-size:14px;font-weight:700}
       .conf-pill .num{font-variant-numeric:tabular-nums}
+      .mixed-line{margin:12px auto 0;font-size:16px;font-weight:700;color:var(--ink)}
+      .mixed-line .mix-second{color:var(--red-dark)}
       .verdict{margin:14px auto 4px;color:var(--ink2);font-size:14.5px;line-height:1.65;max-width:360px}
       .verdict b{color:var(--ink)}
       .bars{display:grid;gap:12px;margin-top:20px;text-align:left}
@@ -275,9 +277,9 @@
     <main class="wrap">
       <header>
         <div class="logo" aria-hidden="true">
-          <img src="assets/emoji-surprised.png?v=4" alt="" />
-          <img src="assets/emoji-happy.png?v=4" alt="" />
-          <img src="assets/emoji-neutral.png?v=4" alt="" />
+          <img src="assets/emoji-surprised.png?v=5" alt="" />
+          <img src="assets/emoji-happy.png?v=5" alt="" />
+          <img src="assets/emoji-neutral.png?v=5" alt="" />
         </div>
         <h1>Emoji <span class="accent">表情自动识别</span></h1>
         <p class="tagline">打开摄像头做个表情，它会实时猜出你的表情，亮出对应的 Emoji；合照也可以，每张脸都有自己的 Emoji。</p>
@@ -302,9 +304,9 @@
           <div class="samples">
             <span>没照片？先试试示例</span>
             <button class="sample-btn" id="sampleSurprised" type="button" aria-label="示例：惊讶的表情">
-              <img src="assets/sample-kelly.jpg?v=4" alt="" /></button>
+              <img src="assets/sample-kelly.jpg?v=5" alt="" /></button>
             <button class="sample-btn" id="sampleNeutral" type="button" aria-label="示例：平静的表情">
-              <img src="assets/sample-a.jpg?v=4" alt="" /></button>
+              <img src="assets/sample-a.jpg?v=5" alt="" /></button>
           </div>
           <p class="hint" id="hint">正在准备，稍等一下下。</p>
           <input class="sr-only" type="file" id="fileInput" accept="image/*" />
@@ -312,12 +314,13 @@
 
         <section class="card result-card" aria-label="识别结果" aria-live="polite">
           <div class="big-emoji-wrap">
-            <img class="big-emoji waiting" id="bigEmoji" src="assets/emoji-neutral.png?v=4" alt="等待识别" />
+            <img class="big-emoji waiting" id="bigEmoji" src="assets/emoji-neutral.png?v=5" alt="等待识别" />
           </div>
           <div class="result-label">你的表情是</div>
           <div class="big-emotion" id="bigEmotion">—</div>
           <div class="big-en" id="bigEn">waiting</div>
           <span class="conf-pill">把握 <span class="num" id="bigConf">--%</span></span>
+          <p class="mixed-line" id="mixedLine" hidden></p>
           <p class="verdict" id="verdict">点「实时检测」对着镜头做个表情，或者上传照片、点示例图试试。</p>
           <div class="face-list" id="faceList" aria-label="照片里的人脸"></div>
           <div class="bars" id="bars"></div>
@@ -341,7 +344,7 @@
         <summary>关于这个小工具 ›</summary>
         <div class="about-body">
           <p>它能认出 7 种表情：生气、厌恶、害怕、开心、难过、惊讶、平静。合照最多同时识别 8 张脸（再多就挑最大的 8 张，免得手机累）。识别在浏览器本地完成，照片不离开你的设备。</p>
-          <p>背后的模型在 fer2013 表情数据集上训练，测试准确率约 65.7%（2019 年的原版模型约 53.3%）。表情本来就不好猜，认错了别介意，再做一个夸张点的试试。</p>
+          <p>背后的模型在 fer2013 表情数据集上训练，测试准确率约 67.3%（上一版约 65.7%，2019 年的原版模型约 53.3%）。表情本来就不好猜，认错了别介意，再做一个夸张点的试试。</p>
           <div class="input-preview">
             <canvas id="facePreview" width="48" height="48" aria-label="模型实际看到的灰度人脸"></canvas>
             <p>左边是它「眼里」的你：一张小小的灰度脸。它就是靠这张小图猜表情的。</p>
@@ -375,13 +378,13 @@
 
         // emoji 图来自原项目 data/emojis（120x120 PNG），char 是图片加载失败时的文字兜底
         var LABELS = [
-          { en: 'angry',     zh: '生气', char: '😠', emoji: 'assets/emoji-angry.png?v=4' },
-          { en: 'disgusted', zh: '厌恶', char: '🤢', emoji: 'assets/emoji-disgusted.png?v=4' },
-          { en: 'fearful',   zh: '害怕', char: '😨', emoji: 'assets/emoji-fearful.png?v=4' },
-          { en: 'happy',     zh: '开心', char: '😄', emoji: 'assets/emoji-happy.png?v=4' },
-          { en: 'sad',       zh: '难过', char: '😢', emoji: 'assets/emoji-sad.png?v=4' },
-          { en: 'surprised', zh: '惊讶', char: '😮', emoji: 'assets/emoji-surprised.png?v=4' },
-          { en: 'neutral',   zh: '平静', char: '😐', emoji: 'assets/emoji-neutral.png?v=4' }
+          { en: 'angry',     zh: '生气', char: '😠', emoji: 'assets/emoji-angry.png?v=5' },
+          { en: 'disgusted', zh: '厌恶', char: '🤢', emoji: 'assets/emoji-disgusted.png?v=5' },
+          { en: 'fearful',   zh: '害怕', char: '😨', emoji: 'assets/emoji-fearful.png?v=5' },
+          { en: 'happy',     zh: '开心', char: '😄', emoji: 'assets/emoji-happy.png?v=5' },
+          { en: 'sad',       zh: '难过', char: '😢', emoji: 'assets/emoji-sad.png?v=5' },
+          { en: 'surprised', zh: '惊讶', char: '😮', emoji: 'assets/emoji-surprised.png?v=5' },
+          { en: 'neutral',   zh: '平静', char: '😐', emoji: 'assets/emoji-neutral.png?v=5' }
         ];
 
         var stage = document.getElementById('stage');
@@ -397,6 +400,7 @@
         var bigEn = document.getElementById('bigEn');
         var bigConf = document.getElementById('bigConf');
         var verdict = document.getElementById('verdict');
+        var mixedLine = document.getElementById('mixedLine');
         var barsEl = document.getElementById('bars');
         var preview = document.getElementById('facePreview');
         var bigEmoji = document.getElementById('bigEmoji');
@@ -439,16 +443,20 @@
         function setHint(text) { hint.textContent = text; }
 
         /* ---------- model ----------
-           Primary engine: ONNX Runtime Web (WASM) running fer_cnn_v2.onnx.
+           Primary engine: ONNX Runtime Web (WASM) running fer_cnn_v3.onnx.
            If the CDN runtime can't load (blocked/slow network), fall back to
            a built-in pure-JS forward pass over the same weights
            (assets/weights.bin, int8-quantized from the ONNX initializers;
            verified to match ONNX output to 4 decimal places). Either way
            inference is fully local; no photo ever leaves the device. */
-        var SEG_SIZES = [216,24,10368,48,20736,48,41472,96,82944,96,9216,96,96,672,7];
+        var SEG_SIZES = [252,28,14112,56,28224,56,56448,112,112896,112,12544,112,112,784,7];
+        // int8 scales: conv weights per out-channel, dense per out-column,
+        // bias/BN vectors one scale each (see exporter).
+        var SEG_CHANNELS = [28,1,56,1,56,1,112,1,112,1,112,1,1,7,1];
+        var SEG_COLWISE = [0,0,0,0,0,0,0,0,0,0,1,0,0,1,0];
         function loadModel() {
           setStatus('准备中…', '');
-          return fetch('assets/weights.bin?v=4')
+          return fetch('assets/weights.bin?v=5')
             .then(function (r) {
               if (!r.ok) throw new Error('weights ' + r.status);
               return r.arrayBuffer();
@@ -459,16 +467,34 @@
               var scales = new Float32Array(buf, 4, nScales);
               var q = new Int8Array(buf, 4 + nScales * 4);
               var w = new Float32Array(q.length);
-              var off = 0;
+              var off = 0, sOff = 0;
               for (var i = 0; i < SEG_SIZES.length; i++) {
-                var sc = scales[i];
-                for (var j = 0; j < SEG_SIZES[i]; j++) w[off + j] = q[off + j] * sc;
-                off += SEG_SIZES[i];
+                var nCh = SEG_CHANNELS[i], size = SEG_SIZES[i];
+                if (nCh === 1) {
+                  var sc0 = scales[sOff++];
+                  for (var j0 = 0; j0 < size; j0++) w[off + j0] = q[off + j0] * sc0;
+                } else if (SEG_COLWISE[i]) {
+                  var rows = size / nCh;
+                  for (var r = 0; r < rows; r++) {
+                    for (var cch = 0; cch < nCh; cch++) {
+                      w[off + r * nCh + cch] = q[off + r * nCh + cch] * scales[sOff + cch];
+                    }
+                  }
+                  sOff += nCh;
+                } else {
+                  var per = size / nCh;
+                  for (var ch = 0; ch < nCh; ch++) {
+                    var sc = scales[sOff + ch];
+                    for (var j = 0; j < per; j++) w[off + ch * per + j] = q[off + ch * per + j] * sc;
+                  }
+                  sOff += nCh;
+                }
+                off += size;
               }
               jsForward = makeFerNet(w);
               engine = 'js';
               modelReady = true;
-              setStatus('本地模型已部署', 'on');
+              setStatus('可以开始啦', 'on');
             })
             .catch(function (err) {
               setStatus('加载失败，请刷新试试', 'err');
@@ -477,25 +503,25 @@
             });
         }
 
-        // Pure-JS forward pass for fer_cnn_v2 (same weights/math as the ONNX
+        // Pure-JS forward pass for fer_cnn_v3 (same weights/math as the ONNX
         // model). NCHW planes; conv 3x3 pad 1 + bias + ReLU, maxpool 2x2,
         // GAP, dense 96 + BN scale/shift + ReLU, dense 7 + softmax.
         function makeFerNet(w) {
           var off = 0;
           function take(n) { var s = w.subarray(off, off + n); off += n; return s; }
           var layers = [
-            { cin: 1,  cout: 24, pool: true  },
-            { cin: 24, cout: 48, pool: false },
-            { cin: 48, cout: 48, pool: true  },
-            { cin: 48, cout: 96, pool: false },
-            { cin: 96, cout: 96, pool: true  }
+            { cin: 1,   cout: 28,  pool: true  },
+            { cin: 28,  cout: 56,  pool: false },
+            { cin: 56,  cout: 56,  pool: true  },
+            { cin: 56,  cout: 112, pool: false },
+            { cin: 112, cout: 112, pool: true  }
           ];
           layers.forEach(function (L) {
             L.w = take(L.cout * L.cin * 9);
             L.b = take(L.cout);
           });
-          var dense1W = take(96 * 96), bnMul = take(96), bnAdd = take(96);
-          var dense2W = take(96 * 7), dense2B = take(7);
+          var dense1W = take(112 * 112), bnMul = take(112), bnAdd = take(112);
+          var dense2W = take(112 * 7), dense2B = take(7);
 
           function convRelu(input, H, W, L) {
             var out = new Float32Array(L.cout * H * W);
@@ -559,17 +585,17 @@
               x = convRelu(x, H, W, L);
               if (L.pool) { x = maxPool(x, H, W, L.cout); H /= 2; W /= 2; }
             }
-            var gap = new Float32Array(96);
+            var gap = new Float32Array(112);
             var HW = H * W;
-            for (var c = 0; c < 96; c++) {
+            for (var c = 0; c < 112; c++) {
               var s = 0, base = c * HW;
               for (var i = 0; i < HW; i++) s += x[base + i];
               gap[c] = s / HW;
             }
-            var hidden = new Float32Array(96);
-            for (var o = 0; o < 96; o++) {
+            var hidden = new Float32Array(112);
+            for (var o = 0; o < 112; o++) {
               var acc = 0;
-              for (var k = 0; k < 96; k++) acc += gap[k] * dense1W[k * 96 + o];
+              for (var k = 0; k < 112; k++) acc += gap[k] * dense1W[k * 112 + o];
               acc = acc * bnMul[o] + bnAdd[o];
               hidden[o] = acc > 0 ? acc : 0;
             }
@@ -577,7 +603,7 @@
             var max = -Infinity;
             for (var o2 = 0; o2 < 7; o2++) {
               var acc2 = dense2B[o2];
-              for (var k2 = 0; k2 < 96; k2++) acc2 += hidden[k2] * dense2W[k2 * 7 + o2];
+              for (var k2 = 0; k2 < 112; k2++) acc2 += hidden[k2] * dense2W[k2 * 7 + o2];
               logits[o2] = acc2;
               if (acc2 > max) max = acc2;
             }
@@ -806,7 +832,7 @@
         }
         function loadDetector() {
           if (detectorPromise) return detectorPromise;
-          detectorPromise = fetch('assets/cascade.bin?v=4')
+          detectorPromise = fetch('assets/cascade.bin?v=5')
             .then(function (r) {
               if (!r.ok) throw new Error('cascade ' + r.status);
               return r.arrayBuffer();
@@ -1163,15 +1189,30 @@
           bigEn.textContent = LABELS[top].en;
           bigConf.textContent = (probs[top] * 100).toFixed(1) + '%';
           var lead = probs[top] - probs[second];
+          var topPct = Math.round(probs[top] * 100);
+          var secPct = Math.round(probs[second] * 100);
+          // 混合表情解读：top-1 为主，top-2 够明显时点出来
+          if (probs[second] >= 0.12 && lead < 0.55) {
+            mixedLine.hidden = false;
+            mixedLine.innerHTML = LABELS[top].zh + '为主，带一点' +
+              '<span class="mix-second">' + LABELS[second].zh + '</span>';
+          } else {
+            mixedLine.hidden = true;
+            mixedLine.textContent = '';
+          }
           var note;
           if (probs[top] >= 0.6) {
-            note = '很明显，这就是<b>' + LABELS[top].zh + '</b>，把握 ' + Math.round(probs[top]*100) + '%。';
+            note = '很明显，这就是<b>' + LABELS[top].zh + '</b>，把握 ' + topPct + '%。';
+            if (probs[second] >= 0.12) {
+              note += '细看还带一点<b>' + LABELS[second].zh + '</b>（' + secPct + '%），有点混合表情的意思。';
+            }
           } else if (probs[top] >= 0.35) {
-            note = '看起来更像<b>' + LABELS[top].zh + '</b>，但和<b>' + LABELS[second].zh +
-              '</b>也有点像，表情可能比较收着。';
+            note = '以<b>' + LABELS[top].zh + '</b>为主（' + topPct + '%），带一点<b>' +
+              LABELS[second].zh + '</b>（' + secPct + '%），表情可能比较收着。';
           } else {
-            note = '这个表情有点难猜，<b>' + LABELS[top].zh + '</b>只是略占上风。' +
-              '把脸框对准、光线亮一点，会更准哦。';
+            note = '这个表情有点难猜，<b>' + LABELS[top].zh + '</b>（' + topPct +
+              '%）只是略占上风，<b>' + LABELS[second].zh + '</b>（' + secPct +
+              '%）紧随其后。把脸框对准、光线亮一点，会更准哦。';
           }
           verdict.innerHTML = note;
           order.forEach(function (idx, rank) {
@@ -1374,10 +1415,10 @@
           fileInput.value = '';
         });
         document.getElementById('sampleSurprised').addEventListener('click', function () {
-          loadFromSrc('assets/sample-kelly.jpg?v=4', '示例图：', false);
+          loadFromSrc('assets/sample-kelly.jpg?v=5', '示例图：', false);
         });
         document.getElementById('sampleNeutral').addEventListener('click', function () {
-          loadFromSrc('assets/sample-a.jpg?v=4', '示例图：', false);
+          loadFromSrc('assets/sample-a.jpg?v=5', '示例图：', false);
         });
 
         ['dragenter', 'dragover'].forEach(function (ev) {
@@ -1603,7 +1644,7 @@
         loadModel().then(function () {
           if (currentImg && faces.length) inferFaces(null);
         }).catch(function () { /* status already shown */ });
-        loadFromSrc('assets/sample-kelly.jpg?v=4', '示例图：', false);
+        loadFromSrc('assets/sample-kelly.jpg?v=5', '示例图：', false);
       })();
     </script>
   </body>
