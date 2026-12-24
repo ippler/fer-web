@@ -7,9 +7,10 @@
     <meta name="description" content="拍一张或上传照片，自动找出你的脸，猜出表情，亮出对应的 Emoji。" />
     <link rel="icon" href="assets/emoji-happy.png?v=5" />
     <title>Emoji 表情自动识别</title>
-    <link rel="preload" href="assets/weights.bin?v=5" as="fetch" crossorigin />
-    <link rel="preload" href="assets/cascade.bin?v=5" as="fetch" crossorigin />
-    <link rel="preload" href="assets/sample-kelly.jpg?v=5" as="image" />
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
+    <link rel="preload" href="https://cdn.jsdelivr.net/gh/ippler/fer-web@main/assets/weights.bin?v=7" as="fetch" crossorigin />
+    <link rel="preload" href="https://cdn.jsdelivr.net/gh/ippler/fer-web@main/assets/cascade.bin?v=7" as="fetch" crossorigin />
     <style>
       :root{
         --red:#e10600; --red-dark:#b00500; --ink:#1c1c22; --ink2:#7a7a86;
@@ -306,20 +307,27 @@
         padding:13px 30px;font-size:16px;font-weight:700}
       .fill-close:active,.fill-chip:active{transform:scale(.96)}
       @media(prefers-reduced-motion:reduce){.fill-btn{animation:none}}
+
+      /* ===== 加载进度（骨架先出，模型后台加载） ===== */
+      .loadbar{height:4px;border-radius:999px;background:rgba(120,120,128,.16);
+        margin-top:12px;max-width:340px;overflow:hidden;transition:opacity .4s}
+      .loadbar-fill{height:100%;width:6%;border-radius:999px;background:var(--red);
+        transition:width .35s ease}
+      .loadbar.done{opacity:0}
+      .btn .btn-loading{font-weight:600}
+      .stage .empty .faces{animation:emptyPulse 1.8s ease-in-out infinite}
+      @keyframes emptyPulse{0%,100%{opacity:.55}50%{opacity:1}}
+      @media(prefers-reduced-motion:reduce){.stage .empty .faces{animation:none}}
     </style>
   </head>
   <body>
     <main class="wrap">
       <header>
-        <div class="logo" aria-hidden="true">
-          <img src="assets/emoji-surprised.png?v=5" alt="" />
-          <img src="assets/emoji-happy.png?v=5" alt="" />
-          <img src="assets/emoji-neutral.png?v=5" alt="" />
-        </div>
         <h1>Emoji <span class="accent">表情自动识别</span></h1>
         <p class="tagline">打开摄像头做个表情，它会实时猜出你的表情，亮出对应的 Emoji；合照也可以，每张脸都有自己的 Emoji。</p>
-        <span class="status"><span class="dot" id="modelDot"></span><span id="modelStatus">准备中…</span>
-          <span aria-hidden="true">·</span><span class="dot" id="detectDot"></span><span id="detectStatus">自动找脸准备中…</span></span>
+        <span class="status"><span class="dot" id="modelDot"></span><span id="modelStatus">模型加载中…</span>
+          <span aria-hidden="true">·</span><span class="dot" id="detectDot"></span><span id="detectStatus">自动找脸加载中…</span></span>
+        <div class="loadbar" id="loadBar" aria-hidden="true"><div class="loadbar-fill" id="loadBarFill"></div></div>
       </header>
 
       <div class="grid">
@@ -339,11 +347,11 @@
           <div class="samples">
             <span>没照片？先试试示例</span>
             <button class="sample-btn" id="sampleSurprised" type="button" aria-label="示例：惊讶的表情">
-              <img src="assets/sample-kelly.jpg?v=5" alt="" /></button>
+              <img src="assets/sample-kelly.jpg?v=5" alt="" loading="lazy" decoding="async" /></button>
             <button class="sample-btn" id="sampleNeutral" type="button" aria-label="示例：平静的表情">
-              <img src="assets/sample-a.jpg?v=5" alt="" /></button>
+              <img src="assets/sample-a.jpg?v=5" alt="" loading="lazy" decoding="async" /></button>
           </div>
-          <p class="hint" id="hint">正在准备，稍等一下下。</p>
+          <p class="hint" id="hint">界面先到，模型正在后台加载；加载好会自动出示例结果，也可以先点实时检测或上传照片。</p>
           <input class="sr-only" type="file" id="fileInput" accept="image/*" />
         </section>
 
@@ -510,13 +518,74 @@
         // bias/BN vectors one scale each (see exporter).
         var SEG_CHANNELS = [28,1,56,1,56,1,112,1,112,1,112,1,1,7,1];
         var SEG_COLWISE = [0,0,0,0,0,0,0,0,0,0,1,0,0,1,0];
-        function loadModel() {
-          setStatus('准备中…', '');
-          return fetch('assets/weights.bin?v=5')
+        /* ---------- asset loading: CDN first, same-origin fallback ----------
+           weights/cascade are fetched from jsDelivr (China-friendly nodes,
+           7-day cache, CORS verified) and automatically fall back to the
+           same-origin assets/ copy on any error or timeout, so a CDN
+           outage can never take the page down. The HTML itself stays on
+           GitHub Pages (jsDelivr serves it as text/plain). Bump ?v= when
+           the model or cascade changes so caches refresh. */
+        var ASSET_CDN = 'https://cdn.jsdelivr.net/gh/ippler/fer-web@main/assets/';
+        var loadProgress = { weights: 0, cascade: 0 };
+        function renderLoadProgress() {
+          var pct = Math.round((loadProgress.weights + loadProgress.cascade) / 2 * 100);
+          var fill = document.getElementById('loadBarFill');
+          var bar = document.getElementById('loadBar');
+          if (fill) fill.style.width = Math.max(6, pct) + '%';
+          if (bar && pct >= 100) setTimeout(function () { bar.classList.add('done'); }, 350);
+        }
+        function fetchWithTimeout(url, ms) {
+          if (typeof AbortController === 'undefined') return fetch(url);
+          var ctrl = new AbortController();
+          var timer = setTimeout(function () { ctrl.abort(); }, ms);
+          return fetch(url, { signal: ctrl.signal }).then(function (r) {
+            clearTimeout(timer); return r;
+          }, function (e) { clearTimeout(timer); throw e; });
+        }
+        function readWithProgress(r, key) {
+          var total = parseInt(r.headers.get('content-length') || '0', 10);
+          if (!r.body || !r.body.getReader || !total) {
+            return r.arrayBuffer().then(function (buf) {
+              loadProgress[key] = 1; renderLoadProgress(); return buf;
+            });
+          }
+          var reader = r.body.getReader();
+          var chunks = [], received = 0;
+          function pump() {
+            return reader.read().then(function (res) {
+              if (res.done) {
+                var buf = new Uint8Array(received), off = 0;
+                chunks.forEach(function (c) { buf.set(c, off); off += c.length; });
+                loadProgress[key] = 1; renderLoadProgress();
+                return buf.buffer;
+              }
+              chunks.push(res.value); received += res.value.length;
+              loadProgress[key] = Math.min(0.98, received / total);
+              renderLoadProgress();
+              return pump();
+            });
+          }
+          return pump();
+        }
+        function fetchAsset(name, key) {
+          return fetchWithTimeout(ASSET_CDN + name + '?v=7', 8000)
             .then(function (r) {
-              if (!r.ok) throw new Error('weights ' + r.status);
-              return r.arrayBuffer();
+              if (!r.ok) throw new Error(name + ' cdn ' + r.status);
+              return readWithProgress(r, key);
             })
+            .catch(function () {
+              loadProgress[key] = 0; renderLoadProgress();
+              return fetch('assets/' + name + '?v=7').then(function (r) {
+                if (!r.ok) throw new Error(name + ' ' + r.status);
+                return readWithProgress(r, key);
+              });
+            });
+        }
+        var modelPromise = null;
+        function loadModel() {
+          if (modelPromise) return modelPromise;
+          setStatus('模型加载中…', '');
+          modelPromise = fetchAsset('weights.bin', 'weights')
             .then(function (buf) {
               var dv = new DataView(buf);
               var nScales = dv.getUint32(0, true);
@@ -557,6 +626,7 @@
               setHint('没加载成功，刷新页面再试一次。');
               throw err;
             });
+          return modelPromise;
         }
 
         // Pure-JS forward pass for fer_cnn_v3 (same weights/math as the ONNX
@@ -888,11 +958,7 @@
         }
         function loadDetector() {
           if (detectorPromise) return detectorPromise;
-          detectorPromise = fetch('assets/cascade.bin?v=5')
-            .then(function (r) {
-              if (!r.ok) throw new Error('cascade ' + r.status);
-              return r.arrayBuffer();
-            })
+          detectorPromise = fetchAsset('cascade.bin', 'cascade')
             .then(function (buf) {
               cascadeClassify = pico.unpack_cascade(new Int8Array(buf));
               setDetectStatus('自动找脸已开启', 'on');
@@ -1192,7 +1258,13 @@
         // Infer every face (TTA each), yielding between faces so the UI
         // stays responsive on group photos. onDone(faces) when finished.
         function inferFaces(onDone) {
-          if (!modelReady || !currentImg || !faces.length) return;
+          if (!currentImg || !faces.length) return;
+          if (!modelReady) {
+            setHint('模型加载中，好了马上识别…');
+            loadModel().then(function () { inferFaces(onDone); })
+              .catch(function () { /* status already shown */ });
+            return;
+          }
           var seq = ++inferSeq;
           var idx = 0;
           (function step() {
@@ -1848,13 +1920,24 @@
           loadFromSrc(canvas.toDataURL('image/jpeg', 0.92), '刚拍的照片：', true);
         });
 
-        /* ---------- boot: model + a sample so the page opens with data ---------- */
-        loadDetector();
+        /* ---------- boot: skeleton first, assets in background ----------
+           UI and buttons are usable immediately. Model + cascade load in
+           parallel behind the progress bar; the sample photo is deferred
+           until they are ready so it never competes for bandwidth, and
+           is skipped if the user already picked a photo or camera. */
         renderHistory();
-        loadModel().then(function () {
-          if (currentImg && faces.length) inferFaces(null);
-        }).catch(function () { /* status already shown */ });
-        loadFromSrc('assets/sample-kelly.jpg?v=5', '示例图：', false);
+        renderLoadProgress();
+        var bootReady = Promise.all([
+          loadModel().catch(function () { return null; }),
+          loadDetector()
+        ]);
+        bootReady.then(function () {
+          if (!currentImg && modelReady) {
+            loadFromSrc('assets/sample-kelly.jpg?v=5', '示例图：', false);
+          } else if (currentImg && faces.length) {
+            inferFaces(null);
+          }
+        });
       })();
     </script>
   </body>
