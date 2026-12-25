@@ -9,8 +9,8 @@
     <title>Emoji 表情自动识别</title>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
     <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
-    <link rel="preload" href="https://cdn.jsdelivr.net/gh/ippler/fer-web@main/assets/weights.bin?v=11" as="fetch" crossorigin />
-    <link rel="preload" href="https://cdn.jsdelivr.net/gh/ippler/fer-web@main/assets/cascade.bin?v=11" as="fetch" crossorigin />
+    <link rel="preload" href="https://cdn.jsdelivr.net/gh/ippler/fer-web@main/assets/weights.bin?v=15" as="fetch" crossorigin />
+    <link rel="preload" href="https://cdn.jsdelivr.net/gh/ippler/fer-web@main/assets/cascade.bin?v=15" as="fetch" crossorigin />
     <style>
       :root{
         --red:#e10600; --red-dark:#b00500; --ink:#1c1c22; --ink2:#7a7a86;
@@ -852,14 +852,14 @@
           return pump();
         }
         function fetchAsset(name, key) {
-          return fetchWithTimeout(ASSET_CDN + name + '?v=11', 8000)
+          return fetchWithTimeout(ASSET_CDN + name + '?v=15', 8000)
             .then(function (r) {
               if (!r.ok) throw new Error(name + ' cdn ' + r.status);
               return readWithProgress(r, key);
             })
             .catch(function () {
               loadProgress[key] = 0; renderLoadProgress();
-              return fetch('assets/' + name + '?v=11').then(function (r) {
+              return fetch('assets/' + name + '?v=15').then(function (r) {
                 if (!r.ok) throw new Error(name + ' ' + r.status);
                 return readWithProgress(r, key);
               });
@@ -2480,7 +2480,7 @@
         });
 
         /* ---------- version update check (delayed, tiny) ---------- */
-        var PAGE_VERSION = 14;
+        var PAGE_VERSION = 15;
         setTimeout(function () {
           fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
             .then(function (r) { return r.ok ? r.json() : null; })
