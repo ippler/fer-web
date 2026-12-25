@@ -1582,6 +1582,20 @@
           return views;
         }
 
+        // v14: 难过/生气针对性翻转。离线混淆矩阵显示难过常被判成生气
+        // (10.6%)，且误判时难过多为第二名。规则：模型判生气(0)且
+        // sad_logit + 0.5 > angry_logit（即 p_sad > p_angry * e^-0.5）时
+        // 改判难过(4)。PrivateTest 验证：总准确率 67.3% 不变，
+        // 难过→生气 10.6%→7.2%，难过召回 52.2%→55.6%。
+        function decideTop(probs) {
+          var top = 0;
+          for (var i = 1; i < probs.length; i++) {
+            if (probs[i] > probs[top]) top = i;
+          }
+          if (top === 0 && probs[4] > probs[0] * 0.6065) return 4;
+          return top;
+        }
+
         function inferFaceTTA(f) {
           var views = ttaViews(cropGray48(currentImg, currentImg.naturalWidth,
                                           currentImg.naturalHeight, f.box));
@@ -1592,8 +1606,7 @@
           });
           var sum = avg.reduce(function (a, b) { return a + b; }, 0);
           f.probs = avg.map(function (x) { return x / sum; });
-          f.top = 0;
-          f.probs.forEach(function (x, i) { if (x > f.probs[f.top]) f.top = i; });
+          f.top = decideTop(f.probs);
           return f;
         }
 
@@ -1645,7 +1658,8 @@
           document.getElementById('saveBtn').disabled = !faces.some(function (f) { return f.top != null; });
           var order = probs.map(function (p, i) { return i; })
             .sort(function (a, b) { return probs[b] - probs[a]; });
-          var top = order[0], second = order[1];
+          var top = decideTop(probs);
+          var second = order[0] === top ? order[1] : order[0];
           var wasWaiting = bigEmoji.classList.contains('waiting');
           if (wasWaiting || bigEmoji.getAttribute('data-en') !== LABELS[top].en) {
             bigEmoji.src = LABELS[top].emoji;
@@ -2260,10 +2274,7 @@
                   track.smooth[c] += alpha * (probs[c] - track.smooth[c]);
                 }
               }
-              var top = 0;
-              track.smooth.forEach(function (x, i) {
-                if (x > track.smooth[top]) top = i;
-              });
+              var top = decideTop(track.smooth);
               // Hysteresis: switch emoji only when the challenger clearly
               // beats the currently shown class.
               if (track.shownTop == null ||
@@ -2469,7 +2480,7 @@
         });
 
         /* ---------- version update check (delayed, tiny) ---------- */
-        var PAGE_VERSION = 13;
+        var PAGE_VERSION = 14;
         setTimeout(function () {
           fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
             .then(function (r) { return r.ok ? r.json() : null; })
